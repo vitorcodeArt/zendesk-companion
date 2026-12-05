@@ -2,8 +2,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { upsertApiTokenConnection, upsertOAuthConnection } from "../connection-service";
 
-// Integração com o Postgres real (DATABASE_URL).
-describe.skipIf(!process.env.DATABASE_URL)("substituir OAuth por API token", () => {
+// Integração com Postgres REAL: cria e apaga dados. Só roda contra banco local, nunca contra Neon/produção.
+const isLocalDb = /^postgres(ql)?:\/\/[^/]*@(localhost|127\.0\.0\.1)(:|\/)/.test(process.env.DATABASE_URL ?? "");
+describe.skipIf(!isLocalDb)("substituir OAuth por API token", () => {
   const email = `t-${Date.now()}@test.local`;
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { email } });
