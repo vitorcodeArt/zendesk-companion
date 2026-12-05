@@ -22,7 +22,7 @@ const csp = [
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
-  "form-action 'self' https://github.com https://accounts.google.com https://login.microsoftonline.com",
+  `form-action 'self' https://github.com https://accounts.google.com https://login.microsoftonline.com https://claude.ai https://claude.com${isDev ? " http://localhost:*" : ""}`,
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
