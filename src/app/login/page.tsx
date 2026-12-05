@@ -6,13 +6,16 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasConfirmedConnection } from "@/lib/zendesk/connection-service";
+import { safeNext } from "@/lib/mcp/next-url";
 import { signInWith } from "./actions";
 
 const icons = { google: FaGoogle, github: FaGithub, "microsoft-entra-id": FaMicrosoft } as const;
 
-async function LoginContent() {
+async function LoginContent({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = safeNext((await searchParams).next);
   const session = await auth();
   if (session?.user?.id) {
+    if (next) redirect(next);
     redirect((await hasConfirmedConnection(session.user.id)) ? "/" : "/connect");
   }
   return (
@@ -30,7 +33,7 @@ async function LoginContent() {
           {loginProviders.map((p) => {
             const Icon = icons[p.id];
             return (
-              <form key={p.id} action={signInWith.bind(null, p.id)}>
+              <form key={p.id} action={signInWith.bind(null, p.id, next ?? undefined)}>
                 <SubmitButton size="lg" className="w-full" variant={loginProviders[0].id === p.id ? "primary" : "outline"}>
                   <Icon aria-hidden className="size-4" /> Entrar com {p.label}
                 </SubmitButton>
@@ -43,11 +46,11 @@ async function LoginContent() {
   );
 }
 
-export default function LoginPage() {
+export default function LoginPage(props: PageProps<"/login">) {
   return (
     <AuthShell>
       <Suspense fallback={<Skeleton className="h-32 w-full" />}>
-        <LoginContent />
+        <LoginContent searchParams={props.searchParams} />
       </Suspense>
     </AuthShell>
   );
