@@ -51,6 +51,10 @@ export function parseEnv(source: Record<string, string | undefined>, production:
           path: ["ALLOWED_LOGIN_EMAILS"],
           message: "ALLOWED_LOGIN_EMAILS é obrigatória em produção (e-mails separados por vírgula)",
         })
+        .refine((e) => parseEmailList(e.MCP_ALLOWED_EMAILS).length > 0, {
+          path: ["MCP_ALLOWED_EMAILS"],
+          message: "MCP_ALLOWED_EMAILS é obrigatória em produção (e-mails que podem conectar o Claude via MCP)",
+        })
         .refine(
           (e) =>
             Boolean(e.AUTH_GOOGLE_ID && e.AUTH_GOOGLE_SECRET) ||

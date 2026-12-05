@@ -10,6 +10,7 @@ const prod = {
   APP_URL: "https://app.example.com",
   ENCRYPTION_KEY: key,
   ALLOWED_LOGIN_EMAILS: "me@example.com",
+  MCP_ALLOWED_EMAILS: "me@example.com",
   AUTH_GITHUB_ID: "id",
   AUTH_GITHUB_SECRET: "secret",
 };
@@ -30,6 +31,7 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...prod, AUTH_GITHUB_ID: "", AUTH_GITHUB_SECRET: "" }, true)).toThrow(/provedor/);
     expect(() => parseEnv({ ...prod, ALLOWED_LOGIN_EMAILS: " " }, true)).toThrow(/ALLOWED_LOGIN_EMAILS/);
     expect(() => parseEnv({ ...prod, APP_URL: "http://app.example.com" }, true)).toThrow(/https/);
+    expect(() => parseEnv({ ...prod, MCP_ALLOWED_EMAILS: "" }, true)).toThrow(/MCP_ALLOWED_EMAILS/);
   });
   it("recusa connection string com esquema inválido (ex.: faltando o 'p')", () => {
     expect(() => parseEnv({ ...prod, DATABASE_URL: "ostgresql://u:p@host/db" }, true)).toThrow(/DATABASE_URL deve começar/);

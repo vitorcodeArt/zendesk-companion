@@ -33,15 +33,11 @@ const fmt = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /**
- * Monta o texto que o usuário cola no claude.ai: instrução + contexto do ticket.
- * Inclui comentários internos (o usuário é agente); a resposta só vai ao cliente se ele aprovar o envio.
+ * Contexto do ticket em texto (ticket, SLA, aderência, notas do agente e histórico).
+ * Compartilhado pelo prompt copiado para o claude.ai e pela tool `get_ticket_context` do MCP.
+ * Inclui comentários internos (o usuário é agente).
  */
-export function buildClaudePrompt(
-  task: ClaudeTask,
-  d: TicketDetailResponse,
-  now: number,
-  rules: AdherenceRules,
-): string {
+export function buildTicketContext(d: TicketDetailResponse, now: number, rules: AdherenceRules): string {
   const t = d.ticket;
   const sla = pickSlaMetrics(d.slaMetrics);
   const slaLine = (label: string, m: Parameters<typeof slaCardState>[0]) => `- ${label}: ${slaCardText(slaCardState(m, now))}`;
@@ -50,8 +46,6 @@ export function buildClaudePrompt(
 
   const notes = [...d.notes].reverse(); // mais antiga primeiro
   const parts = [
-    INSTRUCTIONS[task],
-    "",
     "=== TICKET ===",
     `#${t.id} · ${t.subject}`,
     `Status: ${t.statusLabel} · Prioridade: ${priorityOf(t.priority).label}`,
@@ -81,4 +75,9 @@ export function buildClaudePrompt(
       : ["(sem comentários)"]),
   ];
   return parts.join("\n");
+}
+
+/** Texto que o usuário cola no claude.ai: instrução + contexto. A resposta só vai ao cliente se ele aprovar o envio. */
+export function buildClaudePrompt(task: ClaudeTask, d: TicketDetailResponse, now: number, rules: AdherenceRules): string {
+  return `${INSTRUCTIONS[task]}\n\n${buildTicketContext(d, now, rules)}`;
 }
