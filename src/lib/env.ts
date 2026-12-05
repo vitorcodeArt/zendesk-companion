@@ -15,7 +15,7 @@ const url = z.string().url();
 
 const baseSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL é obrigatória (connection string pooled do Neon)"),
-  DIRECT_URL: optional(z.string().min(1)),
+  DATABASE_URL_UNPOOLED: optional(z.string().min(1)),
   AUTH_SECRET: z.string().min(16, "AUTH_SECRET é obrigatória (openssl rand -base64 32)"),
   AUTH_URL: optional(url),
   APP_URL: z.string().url("APP_URL deve ser uma URL (ex.: https://seu-dominio.com)"),

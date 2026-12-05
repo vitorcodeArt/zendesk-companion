@@ -93,9 +93,13 @@ Pré-requisitos: repositório no GitHub e contas na Vercel e no Neon.
 
 1. **Criar o projeto no Neon e copiar as duas connection strings.** Em *Connect*, copie:
    - **Pooled** (host com `-pooler`) → será a `DATABASE_URL` (runtime);
-   - **Direct** (sem `-pooler`, desligue "Connection pooling") → será a `DIRECT_URL` (migrations).
+   - **Direct** (sem `-pooler`, desligue "Connection pooling") → será a `DATABASE_URL_UNPOOLED` (migrations).
 
-   Ambas devem terminar com `?sslmode=require`.
+   Ambas devem terminar com `?sslmode=require`. Com o Neon CLI, `neon env pull --file .env.local`
+   grava as duas (e `NEON_BRANCH*`) localmente; a integração Neon da Vercel também cria
+   `DATABASE_URL` e `DATABASE_URL_UNPOOLED` com esses nomes. Atenção: o Next dá prioridade ao
+   `.env.local` sobre o `.env`, então com esse arquivo presente o `npm run dev` usa o banco do Neon.
+   Para voltar ao Postgres local, apague/renomeie o `.env.local`.
 2. **Importar o repo na Vercel.** Framework: Next.js (detectado). Não altere o *Build Command*:
    o `package.json` já define `prisma migrate deploy && next build`, e o `postinstall`
    roda `prisma generate`.
@@ -104,7 +108,7 @@ Pré-requisitos: repositório no GitHub e contas na Vercel e no Neon.
    | Variável | Valor |
    |---|---|
    | `DATABASE_URL` | connection string pooled do Neon |
-   | `DIRECT_URL` | connection string direta do Neon |
+   | `DATABASE_URL_UNPOOLED` | connection string direta do Neon |
    | `AUTH_SECRET` | `openssl rand -base64 32` |
    | `ENCRYPTION_KEY` | `openssl rand -base64 32` (**diferente da local**) |
    | `APP_URL` | `https://SEU-DOMINIO` (https obrigatório) |
@@ -112,7 +116,7 @@ Pré-requisitos: repositório no GitHub e contas na Vercel e no Neon.
    | `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | e/ou `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` |
    | `ZENDESK_CLIENT_ID` / `ZENDESK_CLIENT_SECRET` | opcionais (só para conexões OAuth) |
 
-   > O build roda `prisma migrate deploy` contra o banco de `DIRECT_URL`. Se for usar *Preview
+   > O build roda `prisma migrate deploy` contra o banco de `DATABASE_URL_UNPOOLED`. Se for usar *Preview
    > Deployments*, não aponte o escopo *Preview* para o banco de produção: crie um branch do Neon
    > e use as strings dele nesse escopo.
 4. **Ajustar os callbacks dos provedores de login** (troque `SEU-DOMINIO` pelo domínio real):

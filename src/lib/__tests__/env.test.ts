@@ -5,7 +5,7 @@ import { isLoginAllowed } from "../auth-allowlist";
 const key = Buffer.alloc(32, 1).toString("base64");
 const prod = {
   DATABASE_URL: "postgresql://u:p@ep-x-pooler.neon.tech/db?sslmode=require",
-  DIRECT_URL: "postgresql://u:p@ep-x.neon.tech/db?sslmode=require",
+  DATABASE_URL_UNPOOLED: "postgresql://u:p@ep-x.neon.tech/db?sslmode=require",
   AUTH_SECRET: "x".repeat(32),
   APP_URL: "https://app.example.com",
   ENCRYPTION_KEY: key,
