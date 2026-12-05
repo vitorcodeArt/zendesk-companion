@@ -6,15 +6,24 @@ App Next.js para acompanhar views, tickets, SLA, aderência, score e notas da Ze
 
 ```bash
 cp .env.example .env        # preencha DATABASE_URL, ENCRYPTION_KEY, AUTH_SECRET e um provedor de login
-npm install
+npm install                 # roda "prisma generate" (postinstall)
 npx prisma migrate dev
 npm run dev
 ```
 
+> **Histórico de migrations recriado.** Antes do primeiro deploy as 5 migrations de desenvolvimento
+> foram unificadas numa só (`prisma/migrations/20261205000000_init`), porque ainda não existia banco
+> de produção. Se você já tinha um banco local da versão antiga, recrie-o: `npx prisma migrate reset`
+> (apaga os dados locais). Daqui em diante, nunca edite migrations já aplicadas: crie novas.
+
 `ENCRYPTION_KEY` (AES-256-GCM, 32 bytes em base64): `openssl rand -base64 32`.
 Tokens ficam sempre criptografados no banco e nunca são enviados ao browser nem logados.
 
-Scripts: `npm run lint`, `npm run typecheck`, `npm test`.
+Scripts: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build:local` (só `next build`, sem
+migrations). `npm run build` roda `prisma migrate deploy && next build` e exige banco acessível
+(é o comando da Vercel).
+
+Em produção o app valida as variáveis no boot (`src/lib/env.ts`) e falha com a lista do que falta.
 
 ## Fluxo de entrada
 
@@ -77,3 +86,57 @@ acompanhadas, cache de tickets e notas são mantidos.
   **revogar o token na Zendesk** se ele não for mais usado.
 - Funcionalidades de admin (etapa 4) checam `connection.zendeskRole === "admin"` (ver
   `src/lib/zendesk/permissions.ts`) e ficam desabilitadas na UI para os demais.
+
+## Deploy na Vercel + Neon
+
+Pré-requisitos: repositório no GitHub e contas na Vercel e no Neon.
+
+1. **Criar o projeto no Neon e copiar as duas connection strings.** Em *Connect*, copie:
+   - **Pooled** (host com `-pooler`) → será a `DATABASE_URL` (runtime);
+   - **Direct** (sem `-pooler`, desligue "Connection pooling") → será a `DIRECT_URL` (migrations).
+
+   Ambas devem terminar com `?sslmode=require`.
+2. **Importar o repo na Vercel.** Framework: Next.js (detectado). Não altere o *Build Command*:
+   o `package.json` já define `prisma migrate deploy && next build`, e o `postinstall`
+   roda `prisma generate`.
+3. **Configurar as variáveis** (Settings > Environment Variables, escopo *Production*):
+
+   | Variável | Valor |
+   |---|---|
+   | `DATABASE_URL` | connection string pooled do Neon |
+   | `DIRECT_URL` | connection string direta do Neon |
+   | `AUTH_SECRET` | `openssl rand -base64 32` |
+   | `ENCRYPTION_KEY` | `openssl rand -base64 32` (**diferente da local**) |
+   | `APP_URL` | `https://SEU-DOMINIO` (https obrigatório) |
+   | `ALLOWED_LOGIN_EMAILS` | seus e-mails, separados por vírgula |
+   | `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | e/ou `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` |
+   | `ZENDESK_CLIENT_ID` / `ZENDESK_CLIENT_SECRET` | opcionais (só para conexões OAuth) |
+
+   > O build roda `prisma migrate deploy` contra o banco de `DIRECT_URL`. Se for usar *Preview
+   > Deployments*, não aponte o escopo *Preview* para o banco de produção: crie um branch do Neon
+   > e use as strings dele nesse escopo.
+4. **Ajustar os callbacks dos provedores de login** (troque `SEU-DOMINIO` pelo domínio real):
+   - GitHub (Settings > Developer settings > OAuth Apps): `https://SEU-DOMINIO/api/auth/callback/github`
+   - Google (Cloud Console > Credentials > OAuth client): `https://SEU-DOMINIO/api/auth/callback/google`
+   - Microsoft: `https://SEU-DOMINIO/api/auth/callback/microsoft-entra-id`
+   - Zendesk OAuth (se usar): `https://SEU-DOMINIO/api/zendesk/oauth/callback`
+
+   O domínio do callback precisa bater com o `APP_URL`. Use um OAuth App separado do de
+   desenvolvimento (ou adicione o callback de produção ao existente, quando o provedor permitir).
+5. **Primeiro deploy.** Faça *Deploy*. O build aplica a migration inicial no Neon. Se
+   faltar alguma variável obrigatória, o app responde com erro no boot e o log da função lista o que
+   falta (sem mostrar valores). Depois do deploy, entre com um e-mail da `ALLOWED_LOGIN_EMAILS`;
+   qualquer outro é recusado (*Access Denied*).
+6. **Reconectar a Zendesk em produção.** O banco de produção começa vazio e a `ENCRYPTION_KEY`
+   de produção é diferente da local, então **os tokens salvos localmente não servem** (nem
+   podem ser copiados). Em `/connect` (ou `/settings`), conecte a instância de novo com
+   e-mail + API token (ou OAuth), confirme "É você?" e reimporte suas views. Notas e views locais
+   não são migradas.
+
+### Segurança em produção
+
+- Headers: CSP, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS (ver
+  `next.config.ts`). O `script-src` mantém `'unsafe-inline'` porque o Next e o `next-themes` injetam scripts inline.
+- Tokens da Zendesk ficam criptografados (AES-256-GCM), nunca vão ao navegador nem aos logs
+  (erros passam por `sanitize`, que remove `Bearer`, `email/token:…` e tokens).
+- Se a `ENCRYPTION_KEY` mudar, todas as conexões precisam ser refeitas.
