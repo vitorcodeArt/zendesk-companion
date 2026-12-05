@@ -5,6 +5,9 @@ import { requireUserId } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { DEFAULT_RULES } from "@/lib/dashboard/derive";
 import { oauthConfigured } from "@/lib/zendesk/oauth";
+import { isMcpAllowed } from "@/lib/auth-allowlist";
+import { mcpUrl } from "@/lib/mcp/config";
+import { McpSection } from "@/components/settings/mcp-section";
 import { SettingsClient } from "@/components/settings/settings-client";
 import { RulesSection, SettingsCard, ThemeSection, ViewsSection } from "@/components/settings/settings-sections";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +16,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 async function SettingsContent() {
   const userId = await requireUserId();
   // select explícito: nenhum campo de token chega ao client
-  const [connections, settings] = await Promise.all([
+  const [connections, settings, user, tokens] = await Promise.all([
     prisma.zendeskConnection.findMany({
       where: { userId, confirmedAt: { not: null } },
       orderBy: { createdAt: "asc" },
@@ -26,7 +29,15 @@ async function SettingsContent() {
       },
     }),
     prisma.userSettings.findUnique({ where: { userId } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+    // uma linha por autorização ativa (a rotação do refresh mantém só a última ativa)
+    prisma.mcpToken.findMany({
+      where: { userId, revokedAt: null, refreshExpiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, createdAt: true, lastUsedAt: true, client: { select: { name: true } } },
+    }),
   ]);
+  const fmt = (d: Date) => d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
   const rules = settings ?? DEFAULT_RULES;
 
   return (
@@ -45,6 +56,15 @@ async function SettingsContent() {
       </SettingsCard>
       <SettingsCard title="Regras de aderência" description="Quando um ticket sem atualização passa a ser atenção ou crítico.">
         <RulesSection initial={{ warnDays: rules.warnDays, criticalDays: rules.criticalDays, businessDays: rules.businessDays }} />
+      </SettingsCard>
+      <SettingsCard title="Claude (MCP)" description="Conecte o app ao seu Claude (claude.ai) como conector personalizado.">
+        <McpSection
+          connectorUrl={mcpUrl()}
+          allowed={isMcpAllowed(user?.email)}
+          authorizations={tokens.map((t) => ({
+            id: t.id, clientName: t.client.name, createdAt: fmt(t.createdAt), lastUsedAt: t.lastUsedAt ? fmt(t.lastUsedAt) : null,
+          }))}
+        />
       </SettingsCard>
       <SettingsCard title="Tema">
         <ThemeSection />
