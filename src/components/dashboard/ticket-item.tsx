@@ -1,5 +1,5 @@
 import { forwardRef } from "react";
-import { LuClock } from "react-icons/lu";
+import { LuClock, LuSparkles } from "react-icons/lu";
 import { Badge } from "@/components/ui/badge";
 import { ScoreBar } from "@/components/ui/score-bar";
 import {
@@ -19,9 +19,11 @@ export const TicketItem = forwardRef<
     now: number;
     rules: AdherenceRules;
     selected: boolean;
+    /** Rascunhos do Claude aguardando aprovação. */
+    drafts?: number;
     onSelect: () => void;
   }
->(function TicketItem({ ticket, now, rules, selected, onSelect }, ref) {
+>(function TicketItem({ ticket, now, rules, selected, drafts = 0, onSelect }, ref) {
   const pr = priorityOf(ticket.priority);
   const sla = slaInfo(ticket, now);
   const days = staleDays(ticket, now, rules);
@@ -57,6 +59,9 @@ export const TicketItem = forwardRef<
         <Badge tone={slaTone(sla.state)} icon={LuClock}>{slaLabel(sla)}</Badge>
         <Badge tone={adherenceTone(days, rules)}>{days}d sem atualizar</Badge>
         {isWaiting(ticket) && <Badge tone="info">Cliente aguardando</Badge>}
+        {drafts > 0 && (
+          <Badge tone="info" icon={LuSparkles}>{drafts} {drafts === 1 ? "rascunho do Claude" : "rascunhos do Claude"}</Badge>
+        )}
       </span>
     </button>
   );

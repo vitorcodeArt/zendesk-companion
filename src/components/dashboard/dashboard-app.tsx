@@ -149,6 +149,7 @@ export function DashboardApp({ user }: { user: { name: string; email: string } }
             <TicketList
               title={filter ? filterTitle[filter] : filterTitle.all}
               tickets={visible}
+              draftCounts={data?.draftCounts}
               loading={loading}
               now={now}
               rules={rules}

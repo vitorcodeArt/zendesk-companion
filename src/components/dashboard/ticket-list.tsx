@@ -34,9 +34,12 @@ export function TicketList({
   statusOptions,
   selectedStatuses,
   onStatusChange,
+  draftCounts,
 }: {
   title: string;
   tickets: NormalizedTicket[];
+  /** Rascunhos pendentes por id de ticket. */
+  draftCounts?: Record<string, number>;
   loading: boolean;
   now: number;
   rules: AdherenceRules;
@@ -129,7 +132,7 @@ export function TicketList({
         <ul ref={listRef} onKeyDown={onKeyDown} aria-label="Tickets" className="flex flex-col gap-1.5">
           {tickets.map((t) => (
             <li key={t.key}>
-              <TicketItem ticket={t} now={now} rules={rules} selected={t.key === selectedKey} onSelect={() => onSelect(t)} />
+              <TicketItem ticket={t} now={now} rules={rules} selected={t.key === selectedKey} drafts={draftCounts?.[String(t.id)] ?? 0} onSelect={() => onSelect(t)} />
             </li>
           ))}
         </ul>

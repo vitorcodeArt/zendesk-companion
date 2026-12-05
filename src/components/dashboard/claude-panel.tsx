@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LuCheck, LuClipboardCopy, LuExternalLink, LuLoaderCircle, LuSparkles, LuX } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
+import { ClaudeDrafts } from "./claude-drafts";
 import { buildClaudePrompt, TASK_LABELS, type ClaudeTask } from "@/lib/claude/prompt";
 import type { AdherenceRules } from "@/lib/dashboard/derive";
 import type { NormalizedTicket, TicketDetailResponse } from "@/lib/dashboard/types";
@@ -131,6 +132,10 @@ export function ClaudePanel({
               <span key={c} className={cn("rounded-md bg-chip px-2 py-0.5 text-text", i === 0 && "font-semibold")}>{c}</span>
             ))}
           </p>
+
+          {detail && connectionId && (
+            <ClaudeDrafts drafts={detail.drafts ?? []} ticket={ticket} connectionId={connectionId} now={now} />
+          )}
 
           <section aria-labelledby="claude-step1" className="space-y-2">
             <h3 id="claude-step1" className="text-xs font-semibold text-muted">1. Copie o contexto e cole no Claude</h3>
