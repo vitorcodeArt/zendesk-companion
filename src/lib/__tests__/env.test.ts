@@ -31,6 +31,10 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...prod, ALLOWED_LOGIN_EMAILS: " " }, true)).toThrow(/ALLOWED_LOGIN_EMAILS/);
     expect(() => parseEnv({ ...prod, APP_URL: "http://app.example.com" }, true)).toThrow(/https/);
   });
+  it("recusa connection string com esquema inválido (ex.: faltando o 'p')", () => {
+    expect(() => parseEnv({ ...prod, DATABASE_URL: "ostgresql://u:p@host/db" }, true)).toThrow(/DATABASE_URL deve começar/);
+    expect(() => parseEnv({ ...prod, DATABASE_URL_UNPOOLED: "x://y" }, true)).toThrow(/DATABASE_URL_UNPOOLED/);
+  });
   it("em dev só exige banco e chave", () => {
     expect(() => parseEnv({ DATABASE_URL: "postgresql://x", ENCRYPTION_KEY: key }, false)).not.toThrow();
     expect(() => parseEnv({ ENCRYPTION_KEY: key }, false)).toThrow(/DATABASE_URL/);

@@ -14,8 +14,10 @@ const optional = <T extends z.ZodType>(s: T) => z.preprocess(empty, s.optional()
 const url = z.string().url();
 
 const baseSchema = z.object({
-  DATABASE_URL: z.string().min(1, "DATABASE_URL é obrigatória (connection string pooled do Neon)"),
-  DATABASE_URL_UNPOOLED: optional(z.string().min(1)),
+  DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, "DATABASE_URL deve começar com postgresql:// (connection string pooled do Neon; sem aspas ou prefixos como psql)"),
+  DATABASE_URL_UNPOOLED: optional(z.string().regex(/^postgres(ql)?:\/\//, "DATABASE_URL_UNPOOLED deve começar com postgresql:// (connection string direta do Neon)")),
   AUTH_SECRET: z.string().min(16, "AUTH_SECRET é obrigatória (openssl rand -base64 32)"),
   AUTH_URL: optional(url),
   APP_URL: z.string().url("APP_URL deve ser uma URL (ex.: https://seu-dominio.com)"),
