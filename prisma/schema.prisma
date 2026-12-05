@@ -13,6 +13,12 @@ enum NoteKind {
   STEP
 }
 
+enum DraftStatus {
+  PENDING
+  SENT
+  DISCARDED
+}
+
 enum ZendeskAuthType {
   OAUTH
   API_TOKEN
@@ -30,6 +36,8 @@ model User {
   sessions      Session[]
   connections   ZendeskConnection[]
   settings      UserSettings?
+  mcpAuthCodes  McpAuthCode[]
+  mcpTokens     McpToken[]
 }
 
 model UserSettings {
@@ -108,6 +116,7 @@ model ZendeskConnection {
   views   TrackedView[]
   tickets TicketCache[]
   notes   TicketNote[]
+  drafts  TicketDraft[]
 
   @@unique([userId, subdomain])
 }
@@ -146,4 +155,68 @@ model TicketNote {
   updatedAt       DateTime          @updatedAt
 
   @@index([connectionId, zendeskTicketId])
+}
+
+// --- Rascunhos criados pelo Claude via MCP --------------------------------------
+
+model TicketDraft {
+  id           String            @id @default(cuid())
+  connectionId String
+  connection   ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  ticketId     String
+  body         String
+  // Origem do rascunho (hoje só "claude-mcp")
+  source       String            @default("claude-mcp")
+  status       DraftStatus       @default(PENDING)
+  createdAt    DateTime          @default(now())
+  sentAt       DateTime?
+
+  @@index([connectionId, ticketId, status])
+}
+
+// --- MCP / OAuth 2.1 (o app é o authorization server) -------------------------------
+// Segredos, codes e tokens são guardados SOMENTE como SHA-256 (hex).
+
+model McpClient {
+  clientId     String        @id
+  secretHash   String?
+  name         String
+  redirectUris String[]
+  createdAt    DateTime      @default(now())
+  codes        McpAuthCode[]
+  tokens       McpToken[]
+}
+
+model McpAuthCode {
+  codeHash      String    @id
+  clientId      String
+  client        McpClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // redirect_uri usado no authorize: o /token exige o mesmo valor (RFC 6749 4.1.3)
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+}
+
+model McpToken {
+  id               String    @id @default(cuid())
+  accessHash       String    @unique
+  refreshHash      String    @unique
+  clientId         String
+  client           McpClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope            String
+  expiresAt        DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  // Data da autorização original: preservada na rotação do refresh token
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, revokedAt])
 }
