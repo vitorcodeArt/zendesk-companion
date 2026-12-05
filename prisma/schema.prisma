@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum NoteKind {
+  NOTE
+  SOLUTION
+  STEP
+}
+
+enum ZendeskAuthType {
+  OAUTH
+  API_TOKEN
+}
+
+// --- Auth.js (next-auth) -----------------------------------------------
+
+model User {
+  id            String              @id @default(cuid())
+  name          String?
+  email         String?             @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  connections   ZendeskConnection[]
+  settings      UserSettings?
+}
+
+model UserSettings {
+  userId       String  @id
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Regras de aderência: dias sem atualizar para "atenção" e "crítico"
+  warnDays     Int     @default(2)
+  criticalDays Int     @default(4)
+  businessDays Boolean @default(false)
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// --- Zendesk -----------------------------------------------------------
+
+model ZendeskConnection {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subdomain String
+
+  authType ZendeskAuthType @default(OAUTH)
+
+  // OAuth (obrigatório quando authType = OAUTH; validado na camada de serviço)
+  accessTokenEnc  String?
+  refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
+
+  // API token (obrigatório quando authType = API_TOKEN; validado na camada de serviço)
+  apiEmail    String?
+  apiTokenEnc String?
+
+  zendeskUserId String?
+  zendeskName   String?
+  zendeskEmail  String?
+  zendeskRole   String?
+
+  needsReconnect Boolean @default(false)
+
+  // Preenchido quando o usuário confirma "É você?" no onboarding
+  confirmedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  views   TrackedView[]
+  tickets TicketCache[]
+  notes   TicketNote[]
+
+  @@unique([userId, subdomain])
+}
+
+model TrackedView {
+  id            String            @id @default(cuid())
+  connectionId  String
+  connection    ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  zendeskViewId String
+  title         String?
+  isDefault     Boolean           @default(false)
+  createdAt     DateTime          @default(now())
+
+  @@unique([connectionId, zendeskViewId])
+}
+
+model TicketCache {
+  id              String            @id @default(cuid())
+  connectionId    String
+  connection      ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  zendeskTicketId String
+  data            Json
+  fetchedAt       DateTime          @default(now())
+
+  @@unique([connectionId, zendeskTicketId])
+}
+
+model TicketNote {
+  id              String            @id @default(cuid())
+  connectionId    String
+  connection      ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  zendeskTicketId String
+  kind            NoteKind          @default(NOTE)
+  body            String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([connectionId, zendeskTicketId])
+}

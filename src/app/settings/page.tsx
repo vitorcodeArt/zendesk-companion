@@ -1,0 +1,76 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { LuArrowLeft } from "react-icons/lu";
+import { requireUserId } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { DEFAULT_RULES } from "@/lib/dashboard/derive";
+import { oauthConfigured } from "@/lib/zendesk/oauth";
+import { SettingsClient } from "@/components/settings/settings-client";
+import { RulesSection, SettingsCard, ThemeSection, ViewsSection } from "@/components/settings/settings-sections";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+
+async function SettingsContent() {
+  const userId = await requireUserId();
+  // select explícito: nenhum campo de token chega ao client
+  const [connections, settings] = await Promise.all([
+    prisma.zendeskConnection.findMany({
+      where: { userId, confirmedAt: { not: null } },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true, subdomain: true, authType: true, needsReconnect: true, zendeskEmail: true, zendeskRole: true,
+        views: {
+          orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+          select: { id: true, zendeskViewId: true, title: true, isDefault: true },
+        },
+      },
+    }),
+    prisma.userSettings.findUnique({ where: { userId } }),
+  ]);
+  const rules = settings ?? DEFAULT_RULES;
+
+  return (
+    <>
+      <SettingsCard title="Conexões" description="Instâncias da Zendesk, método de autenticação e status.">
+        <SettingsClient connections={connections} oauthEnabled={oauthConfigured()} />
+      </SettingsCard>
+      <SettingsCard title="Views" description="Defina quais views alimentam o painel e qual abre por padrão.">
+        <ViewsSection
+          connections={connections.map((c) => ({
+            id: c.id,
+            subdomain: c.subdomain,
+            views: c.views.map((v) => ({ ...v, title: v.title ?? `View ${v.zendeskViewId}` })),
+          }))}
+        />
+      </SettingsCard>
+      <SettingsCard title="Regras de aderência" description="Quando um ticket sem atualização passa a ser atenção ou crítico.">
+        <RulesSection initial={{ warnDays: rules.warnDays, criticalDays: rules.criticalDays, businessDays: rules.businessDays }} />
+      </SettingsCard>
+      <SettingsCard title="Tema">
+        <ThemeSection />
+      </SettingsCard>
+    </>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <div className="min-h-dvh bg-bg">
+      <header className="flex items-center gap-3 border-b border-[#2E2E2E] bg-header px-4 py-3 text-white">
+        <Link
+          href="/"
+          className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors duration-150 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none"
+        >
+          <LuArrowLeft aria-hidden className="size-4" /> Painel
+        </Link>
+        <h1 className="flex-1 text-base font-bold">Configurações</h1>
+        <ThemeToggle onDark />
+      </header>
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <SettingsContent />
+        </Suspense>
+      </main>
+    </div>
+  );
+}

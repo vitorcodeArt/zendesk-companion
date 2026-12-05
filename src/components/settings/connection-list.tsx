@@ -1,0 +1,72 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonStyles } from "@/components/ui/button";
+import { disconnectConnection } from "@/lib/zendesk/actions";
+
+export type ConnectionView = {
+  id: string;
+  subdomain: string;
+  authType: "OAUTH" | "API_TOKEN";
+  needsReconnect: boolean;
+  zendeskEmail: string | null;
+  zendeskRole: string | null;
+};
+
+export function ConnectionList({
+  connections,
+  onUpdateToken,
+}: {
+  connections: ConnectionView[];
+  onUpdateToken?: (c: ConnectionView) => void;
+}) {
+  const [pending, start] = useTransition();
+  const [warn, setWarn] = useState<string | null>(null);
+
+  if (connections.length === 0) {
+    return <p className="text-sm text-muted">Nenhuma instância conectada.</p>;
+  }
+
+  return (
+    <ul className="space-y-3">
+      {connections.map((c) => (
+        <li key={c.id} className="rounded-xl border border-line bg-surface p-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{c.subdomain}.zendesk.com</span>
+            <Badge tone="neutral">{c.authType === "OAUTH" ? "OAuth" : "API token"}</Badge>
+            <Badge tone={c.needsReconnect ? "danger" : "success"}>{c.needsReconnect ? "precisa reconectar" : "ativo"}</Badge>
+            <span className="text-xs text-muted">{c.zendeskEmail} · {c.zendeskRole}</span>
+          </div>
+          <div className="flex gap-2">
+            {c.authType === "API_TOKEN" ? (
+              <Button size="sm" variant="outline" onClick={() => onUpdateToken?.(c)}>Atualizar token</Button>
+            ) : (
+              <a
+                href={`/api/zendesk/connect?subdomain=${encodeURIComponent(c.subdomain)}`}
+                className={buttonStyles({ size: "sm", variant: "outline" })}
+              >
+                Reconectar
+              </a>
+            )}
+            <Button size="sm" variant="outline" className="text-danger-fg" disabled={pending}
+              onClick={() => {
+                if (!confirm(`Desconectar ${c.subdomain}? Isso apaga a conexão local, incluindo notas e cache.`)) return;
+                start(async () => {
+                  await disconnectConnection(c.id);
+                  if (c.authType === "API_TOKEN") setWarn(c.subdomain);
+                });
+              }}>
+              Desconectar
+            </Button>
+          </div>
+        </li>
+      ))}
+      {warn && (
+        <li role="status" className="text-sm text-warning-fg">
+          Peça ao admin para revogar o token na Zendesk, se não for mais usado.
+        </li>
+      )}
+    </ul>
+  );
+}
