@@ -46,6 +46,8 @@ export type DashboardResponse = {
   views: ViewSummary[];
   view: ViewSummary | null;
   tickets: NormalizedTicket[];
+  /** Rascunhos pendentes por ticket (id Zendesk → quantidade). */
+  draftCounts: Record<string, number>;
   rules: AdherenceRulesDTO;
   fetchedAt: string;
 };
@@ -62,6 +64,7 @@ export type TicketComment = {
 };
 
 export type NoteKind = "NOTE" | "SOLUTION" | "STEP";
+export type DraftDTO = { id: string; body: string; source: string; createdAt: string };
 export type NoteDTO = { id: string; kind: NoteKind; body: string; createdAt: string; updatedAt: string };
 
 /** Contrato de GET /api/tickets/[connectionId]/[ticketId]. */
@@ -74,5 +77,7 @@ export type TicketDetailResponse = {
   lastRequesterCommentAt: string | null;
   lastRequesterComment: { body: string; createdAt: string } | null;
   notes: NoteDTO[];
+  /** Rascunhos PENDING criados pelo Claude via MCP, do mais recente para o mais antigo. */
+  drafts: DraftDTO[];
   fetchedAt: string;
 };

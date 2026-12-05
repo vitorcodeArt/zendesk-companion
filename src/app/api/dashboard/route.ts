@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { zendeskJson } from "@/lib/zendesk/client";
-import { getCustomStatuses } from "@/lib/zendesk/custom-statuses";
 import { ZendeskApiError, ZendeskAuthError } from "@/lib/zendesk/errors";
-import { normalizeTickets, type RawOrg, type RawTicket, type RawUser } from "@/lib/dashboard/normalize";
+import { fetchViewTickets } from "@/lib/dashboard/server";
 import { DEFAULT_RULES } from "@/lib/dashboard/derive";
 import type { ConnectionSummary, DashboardResponse } from "@/lib/dashboard/types";
-
-const MAX_PAGES = 3; // 300 tickets por view
-
-type Page = { tickets?: RawTicket[]; users?: RawUser[]; organizations?: RawOrg[]; next_page?: string | null };
 
 /**
  * GET /api/dashboard?c=<connectionId>&v=<trackedViewId>
@@ -35,7 +29,7 @@ export async function GET(req: NextRequest) {
   }));
   const empty = (o: Partial<DashboardResponse>): NextResponse =>
     NextResponse.json({
-      status: "ok", connections, connection: null, views: [], view: null, tickets: [], rules,
+      status: "ok", connections, connection: null, views: [], view: null, tickets: [], draftCounts: {}, rules,
       fetchedAt: new Date().toISOString(), ...o,
     } satisfies DashboardResponse);
 
@@ -53,24 +47,13 @@ export async function GET(req: NextRequest) {
   if (!view || !/^\d+$/.test(view.zendeskViewId)) return empty({ status: "no_views", connection, views, view: null });
 
   try {
-    const tickets: RawTicket[] = [];
-    const users = new Map<number, RawUser>();
-    const orgs = new Map<number, RawOrg>();
-    let next: string | null =
-      `/api/v2/views/${view.zendeskViewId}/tickets.json?include=users,organizations,slas&per_page=100`;
-    for (let i = 0; next && i < MAX_PAGES; i++) {
-      const page: Page = await zendeskJson<Page>(row, next);
-      tickets.push(...(page.tickets ?? []));
-      page.users?.forEach((u) => users.set(u.id, u));
-      page.organizations?.forEach((o) => orgs.set(o.id, o));
-      next = page.next_page ?? null;
-    }
-    const statuses = await getCustomStatuses(row);
+    const tickets = await fetchViewTickets(row, view.zendeskViewId);
+    const grouped = await prisma.ticketDraft.groupBy({
+      by: ["ticketId"], where: { connectionId: row.id, status: "PENDING" }, _count: { _all: true },
+    });
     return empty({
-      connection, views, view,
-      tickets: normalizeTickets(tickets, [...users.values()], [...orgs.values()], {
-        connectionId: row.id, subdomain: row.subdomain,
-      }, statuses),
+      connection, views, view, tickets,
+      draftCounts: Object.fromEntries(grouped.map((g) => [g.ticketId, g._count._all])),
     });
   } catch (err) {
     if (err instanceof ZendeskAuthError) return empty({ status: "needs_reconnect", connection: { ...connection, needsReconnect: true }, views, view });

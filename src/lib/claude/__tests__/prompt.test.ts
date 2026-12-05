@@ -24,6 +24,7 @@ const detail: TicketDetailResponse = {
   lastPublicAgentReplyAt: iso(-5 * D),
   lastRequesterCommentAt: iso(-2 * D),
   lastRequesterComment: { body: "Ainda sem boleto, tem previsão?", createdAt: iso(-2 * D) },
+  drafts: [],
   notes: [
     { id: "n2", kind: "STEP", body: "Escalado para Pagamentos", createdAt: iso(-3600_000), updatedAt: iso(-3600_000) },
     { id: "n1", kind: "SOLUTION", body: "Credenciais do gateway revalidadas", createdAt: iso(-7200_000), updatedAt: iso(-7200_000) },
