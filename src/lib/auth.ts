@@ -6,6 +6,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
+import { isLoginAllowed } from "@/lib/auth-allowlist";
 
 export type LoginProviderId = "google" | "github" | "microsoft-entra-id";
 
@@ -24,9 +25,17 @@ export const loginProviders = available.filter((p) => p.enabled).map((p) => ({ i
 
 export const { handlers, auth: rawAuth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma as never),
+  // Atrás da Vercel/proxy o host vem de X-Forwarded-Host.
+  trustHost: true,
   session: { strategy: "database" },
   providers: available.filter((p) => p.enabled).map((p) => p.provider),
   callbacks: {
+    /** Login restrito por e-mail (ALLOWED_LOGIN_EMAILS). Bloqueia antes de criar usuário/sessão. */
+    signIn({ user, account, profile }) {
+      // Google informa se o e-mail é verificado; não confie num e-mail não verificado.
+      if (account?.provider === "google" && profile?.email_verified === false) return false;
+      return isLoginAllowed(user.email ?? profile?.email);
+    },
     session({ session, user }) {
       session.user.id = user.id;
       return session;
