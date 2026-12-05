@@ -52,8 +52,8 @@ export function McpSection({
             {copied === "ok" ? "Copiado" : "Copiar"}
           </Button>
         </div>
-        <p role="status" aria-live="polite" className="min-h-5 text-xs text-danger-fg">
-          {copied === "failed" ? "Não foi possível copiar. Selecione o texto e copie manualmente." : ""}
+        <p role="status" aria-live="polite" className="text-xs text-danger-fg empty:hidden">
+          {copied === "failed" ? "Não foi possível copiar. Selecione o texto e copie manualmente." : null}
         </p>
       </div>
 

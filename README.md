@@ -87,6 +87,63 @@ acompanhadas, cache de tickets e notas são mantidos.
 - Funcionalidades de admin (etapa 4) checam `connection.zendeskRole === "admin"` (ver
   `src/lib/zendesk/permissions.ts`) e ficam desabilitadas na UI para os demais.
 
+## Conector MCP (Claude no claude.ai)
+
+O app é um servidor MCP remoto: o Claude lê seus tickets, registra notas privadas e **salva rascunhos de resposta**.
+Nenhuma tool publica na Zendesk; o envio ao cliente só acontece quando você aprova o rascunho no painel.
+
+- **URL do conector:** `{APP_URL}/api/mcp` (produção: `https://zendesk-companion.vercel.app/api/mcp`). O domínio vem sempre de `APP_URL`.
+- **Transporte:** Streamable HTTP, stateless, com o `@modelcontextprotocol/sdk` oficial (transporte web-standard). O `mcp-handler` não foi usado: a versão atual exige o pacote v2 `@modelcontextprotocol/server`, que não é o SDK `@modelcontextprotocol/sdk`.
+- **Autenticação:** OAuth 2.1 + PKCE (S256 obrigatório) + Dynamic Client Registration (RFC 7591), com o próprio app como authorization server.
+
+| Endpoint | Função |
+|---|---|
+| `GET /.well-known/oauth-protected-resource` | metadados do recurso (RFC 9728) |
+| `GET /.well-known/oauth-authorization-server` | metadados do servidor de autorização (RFC 8414) |
+| `POST /api/oauth/register` | DCR; só aceita `redirect_uri` de `https://claude.ai/api/mcp/auth_callback` e `https://claude.com/api/mcp/auth_callback` (em `development`, também `http://localhost:*`) |
+| `GET /api/oauth/authorize` | exige sessão (senão `/login` e volta), valida `client_id`, `redirect_uri`, `state`, PKCE e `resource` (RFC 8707), e abre a tela de consentimento |
+| `POST /api/oauth/token` | `authorization_code` (uso único, 60 s) e `refresh_token` (com rotação). Access token opaco de 32 bytes, 1 h; refresh 30 dias |
+| `/api/mcp` | sem token válido responde `401` + `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"` |
+
+Segurança: só o SHA-256 de codes e tokens vai para o banco; reusar um refresh token já rotacionado revoga toda a autorização;
+só e-mails em `MCP_ALLOWED_EMAILS` podem autorizar (e usar tokens já emitidos); cada tool age só nas conexões do dono do token.
+O proxy (`proxy.ts`) não redireciona `/api/mcp`, `/api/oauth/*`, `/oauth/*` nem `/.well-known/*` para `/login`.
+
+### Tools e prompt
+
+| Tool | Escopo | O que faz |
+|---|---|---|
+| `list_connections` | `tickets:read` | instâncias conectadas (subdomínio, método, padrão) |
+| `list_my_tickets` | `tickets:read` | tickets da view por score; filtros `all`/`breached`/`risk`/`stale`/`waiting` |
+| `get_ticket_context` | `tickets:read` | ticket, SLA, aderência, notas e últimos comentários (mesmo contexto do botão "copiar") |
+| `add_note` | `notes:write` | cria uma nota privada (só no nosso banco, nunca na Zendesk) |
+| `save_draft_reply` | `drafts:write` | salva um rascunho `PENDING`; **não envia nada ao cliente** |
+
+Prompt `responder_ticket` (arg `ticketId`): lê o contexto, propõe a resposta e salva com `save_draft_reply`.
+
+No app: o painel do Claude mostra **Rascunhos do Claude** do ticket selecionado (editar, "Aprovar e enviar" com confirmação, "Descartar") e a lista
+exibe um selo com a contagem de pendentes (atualiza junto com o polling). Em **/settings → Claude (MCP)** ficam a URL, o passo a passo e as
+autorizações ativas, com "Revogar".
+
+### Conectar no claude.ai
+
+Configurações → Conectores → Adicionar → Custom → cole a URL do conector → Conectar → confira as permissões → Permitir.
+
+### Teste manual com o MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+1. Transport Type: **Streamable HTTP**; URL: `https://zendesk-companion.vercel.app/api/mcp` (local: `http://localhost:3000/api/mcp`).
+2. Em *Authentication* use o fluxo OAuth (Quick/Guided OAuth Flow). Em `development` o DCR aceita o callback `http://localhost:*` do Inspector;
+   em produção o DCR só aceita os callbacks do Claude, então teste a produção pelo claude.ai ou com um token obtido localmente.
+3. *Connect* → aba **Tools** → `list_connections`, `list_my_tickets`, `get_ticket_context`…; aba **Prompts** → `responder_ticket`.
+4. Sem token (`curl -i -X POST https://zendesk-companion.vercel.app/api/mcp`) a resposta deve ser `401` com o header `WWW-Authenticate`.
+
+Variáveis: `APP_URL` (obrigatória em produção, https) e `MCP_ALLOWED_EMAILS` (obrigatória em produção). As tabelas novas (`McpClient`, `McpAuthCode`,
+`McpToken`, `TicketDraft`) entram pela migration `20261206000000_mcp_oauth_drafts`, aplicada no build pelo `prisma migrate deploy`.
+
 ## Deploy na Vercel + Neon
 
 Pré-requisitos: repositório no GitHub e contas na Vercel e no Neon.
