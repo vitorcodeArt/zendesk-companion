@@ -1,7 +1,7 @@
 import type { ZendeskConnection } from "@/generated/prisma/client";
 import type { AdminAction } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/db";
-import { bulkOperation, createItem, deleteItem, listAll, reorderItems, showItem, updateItem, writablePayload, type JobStatus } from "./api";
+import { applyTriggerLayout, bulkOperation, createItem, deleteItem, listAll, reorderItems, showItem, updateItem, writablePayload, type JobStatus, type TriggerLayout } from "./api";
 import { recordChange } from "./changes";
 import { AdminHttpError, toAdminError } from "./errors";
 import { getResource, type ResourceDef } from "./resources";
@@ -79,12 +79,37 @@ export async function reorderResource(ctx: WriteCtx, key: string, ids: string[])
   if (!def.endpoints.reorder) throw new AdminHttpError(405, `${def.label} não permite reordenar.`);
   await tracked(
     ctx, def, "REORDER", null,
-    async () => ({ ids: (await listAll(ctx.conn, def)).items.map((i) => i[def.idKey]) }),
+    async () => ({ ids: await currentOrder(ctx.conn, def) }),
     async () => {
       await reorderItems(ctx.conn, def, ids);
       return { after: { ids: ids.map(Number) }, result: undefined };
     },
   );
+}
+
+async function currentOrder(conn: ZendeskConnection, def: ResourceDef) {
+  const { items } = await listAll(conn, def);
+  const scope = def.endpoints.reorder?.activeOnly ? items.filter((i) => i.active !== false) : items;
+  return scope.map((i) => i[def.idKey]);
+}
+
+/** Posições atuais apenas dos itens que o novo layout vai tocar. */
+async function currentLayout(conn: ZendeskConnection, next: TriggerLayout): Promise<TriggerLayout> {
+  const [categories, triggers] = await Promise.all([listAll(conn, readyResource("trigger-categories")), listAll(conn, readyResource("triggers"))]);
+  const cat = new Set(next.categories.map((c) => c.id));
+  const trg = new Set(next.triggers.map((t) => t.id));
+  return {
+    categories: categories.items.filter((c) => cat.has(String(c.id))).map((c) => ({ id: String(c.id), position: Number(c.position) })),
+    triggers: triggers.items.filter((t) => trg.has(String(t.id))).map((t) => ({ id: String(t.id), position: Number(t.position), category_id: String(t.category_id) })),
+  };
+}
+
+export async function layoutTriggers(ctx: WriteCtx, layout: TriggerLayout): Promise<void> {
+  const def = readyResource("triggers");
+  await tracked(ctx, def, "REORDER", null, () => currentLayout(ctx.conn, layout), async () => {
+    await applyTriggerLayout(ctx.conn, layout);
+    return { after: layout, result: undefined };
+  });
 }
 
 export async function bulkResource(
@@ -125,8 +150,11 @@ export async function previewUndo(conn: ZendeskConnection, changeId: string) {
     target = plan.payload;
   } else if (plan.kind === "recreate") target = plan.payload;
   else if (plan.kind === "delete") current = await showItem(conn, def, plan.id).catch(() => null);
-  else {
-    current = { ids: (await listAll(conn, def)).items.map((i) => i[def.idKey]) };
+  else if (plan.kind === "layout") {
+    current = await currentLayout(conn, plan.layout);
+    target = plan.layout;
+  } else {
+    current = { ids: await currentOrder(conn, def) };
     target = { ids: plan.ids };
   }
   return { plan, current, target };
@@ -140,6 +168,7 @@ export async function undoChange(ctx: WriteCtx, changeId: string): Promise<{ pla
     case "update": await updateResource(ctx, change.resource, plan.id, plan.payload); break;
     case "recreate": await createResource(ctx, change.resource, plan.payload); break;
     case "delete": await deleteResource(ctx, change.resource, plan.id); break;
+    case "layout": await layoutTriggers(ctx, plan.layout); break;
     case "reorder": await reorderResource(ctx, change.resource, plan.ids.map(String)); break;
   }
   return { plan };

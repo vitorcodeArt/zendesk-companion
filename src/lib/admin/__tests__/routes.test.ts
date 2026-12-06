@@ -37,9 +37,9 @@ describe("todas as rotas /api/admin/*", () => {
       expect(handlers.length, f).toBeGreaterThan(0);
       // um adminContext(...) por handler exportado
       expect((src.match(/adminContext\(/g) ?? []).length, f).toBeGreaterThanOrEqual(handlers.length);
-      // toda escrita exige { write: true }
+      // toda escrita exige { write: true }; leituras via POST declaram `write: false /* leitura */`
       for (const h of src.matchAll(/export async function (POST|PUT|DELETE)[\s\S]*?adminContext\(([^)]*)\)/g)) {
-        expect(h[2], `${f} ${h[1]}`).toContain("write: true");
+        expect(h[2], `${f} ${h[1]}`).toMatch(/write: (true|false \/\* leitura)/);
       }
     }
   });

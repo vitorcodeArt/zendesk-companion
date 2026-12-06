@@ -55,7 +55,7 @@ function NavTree({ base, pathname, onNavigate }: { base: string; pathname: strin
             </button>
             {open && (
               <ul className="space-y-0.5">
-                {RESOURCES.filter((r) => r.group === g).map((r) => (
+                {RESOURCES.filter((r) => r.group === g && !r.hidden).map((r) => (
                   <li key={r.key}>
                     {link(`${base}/${r.key}`, (
                       <>

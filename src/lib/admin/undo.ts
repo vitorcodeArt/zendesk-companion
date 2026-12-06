@@ -1,5 +1,5 @@
 import { hasRedactions } from "./changes";
-import { writablePayload } from "./api";
+import { writablePayload, type TriggerLayout } from "./api";
 import { getResource } from "./resources";
 
 type Json = Record<string, unknown>;
@@ -17,6 +17,7 @@ export type UndoPlan =
   | { ok: true; kind: "recreate"; payload: Json; warning: string }
   | { ok: true; kind: "delete"; id: string; warning?: string }
   | { ok: true; kind: "reorder"; ids: (string | number)[]; warning?: string }
+  | { ok: true; kind: "layout"; layout: TriggerLayout; warning?: string }
   | { ok: false; reason: string };
 
 const no = (reason: string): UndoPlan => ({ ok: false, reason });
@@ -49,6 +50,10 @@ export function planUndo(c: ChangeLike): UndoPlan {
       return { ok: true, kind: "delete", id: c.resourceId };
     }
     case "REORDER": {
+      const layout = c.before as Partial<TriggerLayout> | null;
+      if (Array.isArray(layout?.triggers) && Array.isArray(layout?.categories)) {
+        return { ok: true, kind: "layout", layout: { categories: layout.categories, triggers: layout.triggers } };
+      }
       const ids = (c.before as { ids?: (string | number)[] } | null)?.ids;
       if (!Array.isArray(ids) || ids.length === 0) return no("Sem ordem anterior registrada.");
       if (!def.endpoints.reorder) return no("Este recurso não permite reordenar.");

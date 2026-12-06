@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { adminContext, adminError, adminJson, readBody } from "@/lib/admin/http";
+import { adminContext, adminError, adminJson, idParam, readBody } from "@/lib/admin/http";
 import { reorderResource } from "@/lib/admin/write";
 
-const body = z.object({ ids: z.array(z.string().regex(/^\d+$/)).min(2).max(1000) });
+const body = z.object({ ids: z.array(idParam).min(2).max(1000) });
 
 export async function POST(req: NextRequest, ctx: RouteContext<"/api/admin/[connectionId]/resources/[resource]/reorder">) {
   try {

@@ -37,8 +37,11 @@ export type ResourceDef = {
     create?: string;
     update?: string;
     delete?: string;
-    /** PUT com `{[bodyKey]: ids}` */
-    reorder?: { path: string; bodyKey: string };
+    /**
+     * `bodyKey`: PUT com `{[bodyKey]: ids}`. `positions`: PUT update_many com `{[collection]: [{id, position}]}`
+     * (automações, macros e visualizações não têm endpoint de reordenar).
+     */
+    reorder?: { path: string; bodyKey?: string; positions?: boolean; activeOnly?: boolean };
     /** PUT com `{[collection]: [{id, ...}]}` */
     bulkUpdate?: string;
     /** DELETE com `?ids=1,2,3` */
@@ -54,6 +57,12 @@ export type ResourceDef = {
   template: Record<string, unknown>;
   canClone: boolean;
   readOnly: boolean;
+  /** Fora do menu lateral (gerenciado dentro de outra tela). */
+  hidden?: boolean;
+  /** Método do update (padrão PUT). */
+  updateMethod?: "PUT" | "PATCH";
+  /** Listagem alternativa quando o plano não aceita os sideloads de `endpoints.list`. */
+  listFallback?: string;
   /** Caminho no Admin Center da Zendesk (para o link "Abrir no Admin Center"). */
   adminCenterPath: string;
   hint?: string;
@@ -130,28 +139,38 @@ export const RESOURCES: ResourceDef[] = [
       create: "/api/v2/triggers",
       update: "/api/v2/triggers/{id}",
       delete: "/api/v2/triggers/{id}",
-      reorder: { path: "/api/v2/triggers/reorder", bodyKey: "trigger_ids" },
+      reorder: { path: "/api/v2/triggers/reorder", bodyKey: "trigger_ids", activeOnly: true },
       bulkUpdate: "/api/v2/triggers/update_many",
       bulkDelete: "/api/v2/triggers/destroy_many",
     },
     template: { title: "Novo gatilho", active: false, conditions: { all: [{ field: "status", operator: "is", value: "new" }], any: [] }, actions: [] },
-    hint: "Contas com categorias de gatilhos podem exigir outro endpoint para reordenar; a Zendesk informará o erro.",
   }),
   ruleLike("automations", "Automações", "automation", "automations", {
-    template: { title: "Nova automação", active: false, conditions: { all: [{ field: "status", operator: "is", value: "pending" }, { field: "SOLVED", operator: "greater_than", value: "24" }], any: [] }, actions: [] },
+    endpoints: {
+      list: "/api/v2/automations?per_page=100",
+      show: "/api/v2/automations/{id}",
+      create: "/api/v2/automations",
+      update: "/api/v2/automations/{id}",
+      delete: "/api/v2/automations/{id}",
+      reorder: { path: "/api/v2/automations/update_many", positions: true },
+      bulkUpdate: "/api/v2/automations/update_many",
+      bulkDelete: "/api/v2/automations/destroy_many",
+    },
+    template: { title: "Nova automação", active: false, all: [{ field: "status", operator: "is", value: "solved" }, { field: "SOLVED", operator: "greater_than", value: "96" }], any: [], actions: [{ field: "status", value: "closed" }] },
   }),
   ruleLike("macros", "Macros", "macro", "macros", {
     endpoints: {
-      list: "/api/v2/macros?per_page=100",
+      list: "/api/v2/macros?per_page=100&include=usage_7d,usage_30d",
       show: "/api/v2/macros/{id}",
       create: "/api/v2/macros",
       update: "/api/v2/macros/{id}",
       delete: "/api/v2/macros/{id}",
-      reorder: { path: "/api/v2/macros/reorder", bodyKey: "macro_ids" },
+      reorder: { path: "/api/v2/macros/update_many", positions: true },
       bulkUpdate: "/api/v2/macros/update_many",
       bulkDelete: "/api/v2/macros/destroy_many",
     },
     template: { title: "Nova macro", active: false, actions: [{ field: "status", value: "pending" }] },
+    listFallback: "/api/v2/macros?per_page=100",
     adminCenterPath: "/admin/workspaces/agent-workspace/macros",
   }),
   ruleLike("views", "Visualizações", "view", "views", {
@@ -161,7 +180,7 @@ export const RESOURCES: ResourceDef[] = [
       create: "/api/v2/views",
       update: "/api/v2/views/{id}",
       delete: "/api/v2/views/{id}",
-      reorder: { path: "/api/v2/views/reorder", bodyKey: "view_ids" },
+      reorder: { path: "/api/v2/views/update_many", positions: true },
       bulkUpdate: "/api/v2/views/update_many",
       bulkDelete: "/api/v2/views/destroy_many",
     },
@@ -182,9 +201,27 @@ export const RESOURCES: ResourceDef[] = [
     columns: [idCol, { key: "title", label: "Título" }, { key: "position", label: "Posição", kind: "count" }, updatedCol],
     searchKeys: ["title", "description"],
     form: [titleField, descField],
-    template: { title: "Nova política de SLA", filter: { all: [{ field: "ticket_type", operator: "is", value: "incident" }], any: [] }, policy_metrics: [] },
+    template: { title: "Nova política de SLA", filter: { all: [{ field: "type", operator: "is", value: "incident" }], any: [] }, policy_metrics: [] },
     adminCenterPath: "/admin/objects-rules/rules/slas",
     hint: "SLAs exigem um plano com essa funcionalidade.",
+  },
+  {
+    ...base,
+    key: "group-slas", label: "SLAs por grupo", group: "rules", singular: "group_sla_policy", collection: "group_sla_policies",
+    endpoints: {
+      list: "/api/v2/group_slas/policies",
+      show: "/api/v2/group_slas/policies/{id}",
+      create: "/api/v2/group_slas/policies",
+      update: "/api/v2/group_slas/policies/{id}",
+      delete: "/api/v2/group_slas/policies/{id}",
+      reorder: { path: "/api/v2/group_slas/policies/reorder", bodyKey: "group_sla_policy_ids" },
+    },
+    columns: [{ key: "title", label: "Título" }, { key: "position", label: "Posição", kind: "count" }, updatedCol],
+    searchKeys: ["title", "description"],
+    form: [titleField, descField],
+    template: { title: "Nova política de SLA de grupo", filter: { all: [{ field: "group_id", operator: "includes", value: [] }] }, policy_metrics: [] },
+    adminCenterPath: "/admin/objects-rules/rules/slas",
+    hint: "SLA de grupo exige plano Enterprise e uma condição de grupo.",
   },
   {
     ...base,
@@ -199,8 +236,27 @@ export const RESOURCES: ResourceDef[] = [
     columns: [idCol, { key: "name", label: "Nome" }, { key: "time_zone", label: "Fuso" }, updatedCol],
     searchKeys: ["name", "time_zone"],
     form: [nameField, { key: "time_zone", label: "Fuso horário", type: "text", help: "Ex.: Brasilia" }],
-    template: { name: "Novo horário", time_zone: "Brasilia", intervals: [] },
+    template: { name: "Novo horário", time_zone: "Brasilia", intervals: [1, 2, 3, 4, 5].map((d) => ({ start_time: d * 1440 + 540, end_time: d * 1440 + 1080 })), holidays: [] },
     adminCenterPath: "/admin/objects-rules/rules/schedules",
+  },
+
+  {
+    ...base,
+    key: "trigger-categories", label: "Categorias de gatilhos", group: "rules", hidden: true,
+    singular: "trigger_category", collection: "trigger_categories", titleKey: "name", paginate: "cursor", canClone: false,
+    endpoints: {
+      list: "/api/v2/trigger_categories?page[size]=100&sort=position",
+      show: "/api/v2/trigger_categories/{id}",
+      create: "/api/v2/trigger_categories",
+      update: "/api/v2/trigger_categories/{id}",
+      delete: "/api/v2/trigger_categories/{id}",
+    },
+    updateMethod: "PATCH",
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "position", label: "Posição", kind: "count" }],
+    searchKeys: ["name"],
+    form: [nameField],
+    template: { name: "Nova categoria" },
+    adminCenterPath: "/admin/objects-rules/rules/triggers",
   },
 
   // --- Tickets ---

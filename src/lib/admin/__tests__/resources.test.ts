@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GROUP_LABELS, RESOURCES, getResource } from "../resources";
 
 const EXPECTED: Record<string, string[]> = {
-  rules: ["Gatilhos", "Automações", "Macros", "Visualizações", "SLAs", "Horários"],
+  rules: ["Gatilhos", "Automações", "Macros", "Visualizações", "SLAs", "SLAs por grupo", "Horários"],
   tickets: ["Campos de ticket", "Formulários", "Status personalizados", "Tags"],
   people: ["Usuários", "Grupos", "Organizações", "Campos de usuário", "Campos de organização", "Funções"],
   account: ["Marcas", "Endereços de suporte", "Conteúdo dinâmico", "Webhooks", "Auditoria"],
@@ -11,7 +11,7 @@ const EXPECTED: Record<string, string[]> = {
 describe("registro de recursos", () => {
   it("tem todas as abas pedidas, agrupadas", () => {
     for (const [group, labels] of Object.entries(EXPECTED)) {
-      expect(RESOURCES.filter((r) => r.group === group).map((r) => r.label)).toEqual(labels);
+      expect(RESOURCES.filter((r) => r.group === group && !r.hidden).map((r) => r.label)).toEqual(labels);
       expect(GROUP_LABELS).toHaveProperty(group);
     }
   });
@@ -31,7 +31,9 @@ describe("registro de recursos", () => {
       if (r.endpoints.show) expect(r.endpoints.show).toContain("{id}");
       if (r.endpoints.update) expect(r.endpoints.update).toContain("{id}");
       if (r.endpoints.delete) expect(r.endpoints.delete).toContain("{id}");
-      if (r.endpoints.reorder) expect(r.endpoints.reorder.bodyKey).toMatch(/_ids$/);
+      const reorder = r.endpoints.reorder;
+      if (reorder?.positions) expect(reorder.path, r.key).toMatch(/update_many$/);
+      else if (reorder) expect(reorder.bodyKey, r.key).toMatch(/_ids$/);
       if (r.endpoints.bulkUpdate) expect(r.active, r.key).toBeDefined(); // ativar/desativar em lote precisa saber o campo
     }
   });
@@ -47,7 +49,7 @@ describe("registro de recursos", () => {
     expect(RESOURCES.filter((r) => r.status === "soon").every((r) => r.readOnly && r.endpoints.list === "")).toBe(true);
   });
   it("recursos com reorder da especificação", () => {
-    for (const k of ["triggers", "macros", "views", "slas", "ticket-forms", "user-fields", "organization-fields"]) {
+    for (const k of ["triggers", "automations", "macros", "views", "slas", "group-slas", "ticket-forms", "user-fields", "organization-fields"]) {
       expect(getResource(k)?.endpoints.reorder, k).toBeDefined();
     }
   });

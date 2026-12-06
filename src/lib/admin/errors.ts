@@ -18,13 +18,16 @@ export function zendeskErrorText(detail: string | undefined): string {
     const j = JSON.parse(detail) as Record<string, unknown>;
     const parts: string[] = [];
     const take = (v: unknown) => typeof v === "string" && v && parts.push(v);
-    take(typeof j.error === "string" ? j.error : (j.error as { message?: string } | undefined)?.message);
-    take(j.description);
+    // com `details`, os códigos genéricos ("RecordInvalid · Record validation errors") só atrapalham
+    if (!j.details) {
+      take(typeof j.error === "string" ? j.error : (j.error as { message?: string } | undefined)?.message);
+      take(j.description);
+    }
     if (Array.isArray(j.errors)) for (const e of j.errors.slice(0, 3)) take((e as { detail?: string; title?: string }).detail ?? (e as { title?: string }).title);
     if (j.details && typeof j.details === "object") {
       for (const [k, v] of Object.entries(j.details).slice(0, 3)) {
         const msgs = Array.isArray(v) ? v.map((x) => (x as { description?: string }).description ?? String(x)).join("; ") : String(v);
-        parts.push(`${k}: ${msgs}`);
+        parts.push(k === "base" ? msgs : `${k}: ${msgs}`);
       }
     }
     return parts.join(" · ").slice(0, 500);
