@@ -19,6 +19,19 @@ enum DraftStatus {
   DISCARDED
 }
 
+enum AdminAction {
+  CREATE
+  UPDATE
+  DELETE
+  REORDER
+  BULK
+}
+
+enum AdminChangeStatus {
+  SUCCESS
+  FAILED
+}
+
 enum ZendeskAuthType {
   OAUTH
   API_TOKEN
@@ -38,6 +51,7 @@ model User {
   settings      UserSettings?
   mcpAuthCodes  McpAuthCode[]
   mcpTokens     McpToken[]
+  adminChanges  AdminChange[]
 }
 
 model UserSettings {
@@ -107,16 +121,27 @@ model ZendeskConnection {
 
   needsReconnect Boolean @default(false)
 
+  // OAuth client POR CONEXÃO (opcional). Vazio → usa ZENDESK_CLIENT_ID/SECRET globais.
+  oauthClientId        String?
+  oauthClientSecretEnc String?
+
+  // Conexão de administração: pede escopo "read write" no OAuth e habilita a área /admin
+  // (só vale se o papel na Zendesk for admin, revalidado em /users/me).
+  isAdminConnection Boolean @default(false)
+  // Modo somente leitura: bloqueia qualquer escrita na área admin desta conexão.
+  adminReadOnly     Boolean @default(false)
+
   // Preenchido quando o usuário confirma "É você?" no onboarding
   confirmedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  views   TrackedView[]
-  tickets TicketCache[]
-  notes   TicketNote[]
-  drafts  TicketDraft[]
+  views        TrackedView[]
+  tickets      TicketCache[]
+  notes        TicketNote[]
+  drafts       TicketDraft[]
+  adminChanges AdminChange[]
 
   @@unique([userId, subdomain])
 }
@@ -219,4 +244,25 @@ model McpToken {
   createdAt        DateTime  @default(now())
 
   @@index([userId, revokedAt])
+}
+
+// --- Etapa 4: histórico de alterações administrativas (nunca guarda tokens/segredos) ---
+
+model AdminChange {
+  id           String            @id @default(cuid())
+  connectionId String
+  connection   ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource     String
+  resourceId   String?
+  action       AdminAction
+  before       Json?
+  after        Json?
+  status       AdminChangeStatus
+  error        String?
+  createdAt    DateTime          @default(now())
+
+  @@index([connectionId, createdAt])
+  @@index([userId, createdAt])
 }
