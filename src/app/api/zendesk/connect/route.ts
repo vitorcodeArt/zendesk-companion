@@ -9,6 +9,18 @@ const COOKIE = { httpOnly: true, secure: true, sameSite: "lax" as const, maxAge:
 
 type Input = { subdomain: string; admin: boolean; keepAdmin?: boolean; clientId: string; clientSecret: string };
 
+/**
+ * Sai para a Zendesk por meta refresh em vez de redirect HTTP: o `form-action` da CSP vale para toda a cadeia de
+ * redirects de um formulário (inclusive o SSO da instância, em domínios que não dá para listar).
+ */
+function leaveTo(url: string) {
+  const href = url.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+  return new NextResponse(
+    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${href}"><title>Abrindo a Zendesk…</title></head><body><p>Abrindo a Zendesk… <a href="${href}">Continuar</a></p></body></html>`,
+    { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+  );
+}
+
 async function start(req: NextRequest, input: Input) {
   const userId = await requireUserId();
   const fail = () => NextResponse.redirect(new URL("/connect?error=oauth", req.url), 303);
@@ -34,7 +46,7 @@ async function start(req: NextRequest, input: Input) {
   const admin = input.admin || (input.keepAdmin === true && Boolean(existing?.isAdminConnection));
 
   const state = randomBytes(16).toString("hex");
-  const res = NextResponse.redirect(buildAuthorizeUrl(subdomain, state, creds, oauthScope(admin)), 303);
+  const res = leaveTo(buildAuthorizeUrl(subdomain, state, creds, oauthScope(admin)));
   res.cookies.set("zd_oauth_state", state, COOKIE);
   res.cookies.set("zd_oauth_sub", subdomain, COOKIE);
   // Config do fluxo (inclui o secret) viaja só num cookie httpOnly criptografado, nunca na URL.
