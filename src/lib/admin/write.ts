@@ -125,7 +125,10 @@ export async function previewUndo(conn: ZendeskConnection, changeId: string) {
     target = plan.payload;
   } else if (plan.kind === "recreate") target = plan.payload;
   else if (plan.kind === "delete") current = await showItem(conn, def, plan.id).catch(() => null);
-  else current = { ids: (await listAll(conn, def)).items.map((i) => i[def.idKey]) }, (target = { ids: plan.ids });
+  else {
+    current = { ids: (await listAll(conn, def)).items.map((i) => i[def.idKey]) };
+    target = { ids: plan.ids };
+  }
   return { plan, current, target };
 }
 
