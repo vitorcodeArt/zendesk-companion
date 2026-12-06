@@ -1,6 +1,6 @@
 "use client";
 
-import { LuChevronDown, LuListChecks, LuLogOut, LuRefreshCw, LuSearch, LuSettings } from "react-icons/lu";
+import { LuChevronDown, LuListChecks, LuLogOut, LuRefreshCw, LuSearch, LuSettings, LuShield } from "react-icons/lu";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem, MenuLabel, MenuLink } from "@/components/ui/menu";
@@ -39,6 +39,8 @@ export function TopBar({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
+  // A conexão de trabalho de um agente nunca mostra o menu Admin.
+  const adminConnection = connection?.isAdmin ? connection : connections.find((c) => c.isAdmin);
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#2E2E2E] bg-header px-4 py-3 text-white">
       <div className="flex items-center gap-2 max-md:order-1">
@@ -132,6 +134,11 @@ export function TopBar({
             <p className="truncate text-sm font-semibold">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
+          {adminConnection && (
+            <MenuLink href={`/admin/${adminConnection.id}`}>
+              <LuShield aria-hidden className="size-4" /> Administração
+            </MenuLink>
+          )}
           <MenuLink href="/settings">
             <LuSettings aria-hidden className="size-4" /> Configurações
           </MenuLink>

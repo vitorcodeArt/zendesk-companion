@@ -33,6 +33,8 @@ export type ConnectionSummary = {
   subdomain: string;
   authType: "OAUTH" | "API_TOKEN";
   needsReconnect: boolean;
+  /** Conexão de administração com papel admin: mostra o link "Administração". */
+  isAdmin?: boolean;
 };
 
 export type ViewSummary = { id: string; zendeskViewId: string; title: string; isDefault: boolean };

@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
   });
   const connections: ConnectionSummary[] = rows.map((r) => ({
     id: r.id, subdomain: r.subdomain, authType: r.authType, needsReconnect: r.needsReconnect,
+    isAdmin: r.isAdminConnection && r.zendeskRole === "admin",
   }));
   const empty = (o: Partial<DashboardResponse>): NextResponse =>
     NextResponse.json({
