@@ -103,7 +103,8 @@ export async function zendeskFetch(
     }
 
     if (!res.ok) {
-      throw new ZendeskApiError(res.status, `Zendesk respondeu ${res.status} em ${url.pathname}`);
+      const detail = (await res.text().catch(() => "")).slice(0, 2000);
+      throw new ZendeskApiError(res.status, `Zendesk respondeu ${res.status} em ${url.pathname}`, detail);
     }
     return res;
   }

@@ -1,0 +1,60 @@
+import { hasRedactions } from "./changes";
+import { writablePayload } from "./api";
+import { getResource } from "./resources";
+
+type Json = Record<string, unknown>;
+export type ChangeLike = {
+  resource: string;
+  resourceId: string | null;
+  action: "CREATE" | "UPDATE" | "DELETE" | "REORDER" | "BULK";
+  before: unknown;
+  after: unknown;
+  status: "SUCCESS" | "FAILED";
+};
+
+export type UndoPlan =
+  | { ok: true; kind: "update"; id: string; payload: Json; warning?: string }
+  | { ok: true; kind: "recreate"; payload: Json; warning: string }
+  | { ok: true; kind: "delete"; id: string; warning?: string }
+  | { ok: true; kind: "reorder"; ids: (string | number)[]; warning?: string }
+  | { ok: false; reason: string };
+
+const no = (reason: string): UndoPlan => ({ ok: false, reason });
+
+/** Decide se e como uma alteração pode ser desfeita (função pura). */
+export function planUndo(c: ChangeLike): UndoPlan {
+  if (c.status !== "SUCCESS") return no("Só alterações concluídas com sucesso podem ser desfeitas.");
+  const def = getResource(c.resource);
+  if (!def || def.readOnly || def.status !== "ready") return no("Este recurso não permite alterações.");
+
+  switch (c.action) {
+    case "UPDATE": {
+      if (!c.resourceId || !c.before || typeof c.before !== "object") return no("Sem estado anterior registrado.");
+      if (hasRedactions(c.before)) return no("O estado anterior contém campos sensíveis ocultos; não é possível restaurá-lo automaticamente.");
+      if (!def.endpoints.update) return no("Este recurso não permite editar.");
+      return { ok: true, kind: "update", id: c.resourceId, payload: writablePayload(c.before as Json) };
+    }
+    case "DELETE": {
+      if (!c.before || typeof c.before !== "object") return no("Sem estado anterior registrado.");
+      if (hasRedactions(c.before)) return no("O item excluído tinha campos sensíveis ocultos; não é possível recriá-lo automaticamente.");
+      if (!def.endpoints.create) return no("Este recurso não permite criar.");
+      return {
+        ok: true, kind: "recreate", payload: writablePayload(c.before as Json),
+        warning: "O item será recriado com um ID NOVO; referências ao ID antigo (regras, integrações) não serão restauradas.",
+      };
+    }
+    case "CREATE": {
+      if (!c.resourceId) return no("Sem ID do item criado.");
+      if (!def.endpoints.delete) return no("Este recurso não permite excluir (não dá para desfazer a criação).");
+      return { ok: true, kind: "delete", id: c.resourceId };
+    }
+    case "REORDER": {
+      const ids = (c.before as { ids?: (string | number)[] } | null)?.ids;
+      if (!Array.isArray(ids) || ids.length === 0) return no("Sem ordem anterior registrada.");
+      if (!def.endpoints.reorder) return no("Este recurso não permite reordenar.");
+      return { ok: true, kind: "reorder", ids };
+    }
+    default:
+      return no("Operações em lote não podem ser desfeitas automaticamente.");
+  }
+}

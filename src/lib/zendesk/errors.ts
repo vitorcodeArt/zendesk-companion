@@ -13,6 +13,8 @@ export class ZendeskApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** Corpo do erro da Zendesk (truncado), útil na área admin para mostrar o motivo da recusa. Nunca contém credenciais. */
+    public readonly detail?: string,
   ) {
     super(message);
   }

@@ -1,0 +1,438 @@
+/**
+ * Registro de recursos do Admin. Só dados (sem funções), para poder ser enviado ao client.
+ * O motor genérico (api.ts, write.ts) e as telas leem tudo daqui.
+ */
+
+export type GroupKey = "overview" | "rules" | "tickets" | "people" | "account";
+export type FieldType = "text" | "textarea" | "boolean" | "number" | "select";
+
+export type FormField = {
+  key: string;
+  label: string;
+  type: FieldType;
+  options?: { value: string; label: string }[];
+  help?: string;
+  required?: boolean;
+};
+export type Column = { key: string; label: string; kind?: "text" | "bool" | "date" | "id" | "count" };
+export type FilterDef = { key: string; label: string; options: { value: string; label: string }[] };
+
+export type ResourceDef = {
+  key: string;
+  label: string;
+  group: GroupKey;
+  /** "soon": a aba existe mas ainda mostra "Em breve". */
+  status: "ready" | "soon";
+  /** Chave do objeto no corpo das escritas/respostas (ex.: "trigger"). */
+  singular: string;
+  /** Chave da coleção na resposta da listagem (ex.: "triggers"). */
+  collection: string;
+  idKey: string;
+  titleKey: string;
+  paginate: "offset" | "cursor";
+  endpoints: {
+    list: string;
+    /** `{id}` é substituído. */
+    show?: string;
+    create?: string;
+    update?: string;
+    delete?: string;
+    /** PUT com `{[bodyKey]: ids}` */
+    reorder?: { path: string; bodyKey: string };
+    /** PUT com `{[collection]: [{id, ...}]}` */
+    bulkUpdate?: string;
+    /** DELETE com `?ids=1,2,3` */
+    bulkDelete?: string;
+  };
+  /** Como ativar/desativar. Ex.: triggers `{key:"active", on:true, off:false}`; webhooks `{key:"status", on:"active", off:"inactive"}`. */
+  active?: { key: string; on: unknown; off: unknown };
+  columns: Column[];
+  searchKeys: string[];
+  filters: FilterDef[];
+  form: FormField[];
+  /** Modelo para "Novo". */
+  template: Record<string, unknown>;
+  canClone: boolean;
+  readOnly: boolean;
+  /** Caminho no Admin Center da Zendesk (para o link "Abrir no Admin Center"). */
+  adminCenterPath: string;
+  hint?: string;
+};
+
+export const GROUP_LABELS: Record<GroupKey, string> = {
+  overview: "Geral",
+  rules: "Regras",
+  tickets: "Tickets",
+  people: "Pessoas",
+  account: "Conta",
+};
+
+const activeFilter: FilterDef = {
+  key: "active",
+  label: "Situação",
+  options: [{ value: "true", label: "Ativos" }, { value: "false", label: "Inativos" }],
+};
+
+const base = {
+  paginate: "offset" as const,
+  idKey: "id",
+  titleKey: "title",
+  filters: [] as FilterDef[],
+  form: [] as FormField[],
+  template: {} as Record<string, unknown>,
+  canClone: true,
+  readOnly: false,
+  status: "ready" as const,
+};
+const idCol: Column = { key: "id", label: "ID", kind: "id" };
+const updatedCol: Column = { key: "updated_at", label: "Atualizado", kind: "date" };
+const activeCol: Column = { key: "active", label: "Ativo", kind: "bool" };
+const titleField: FormField = { key: "title", label: "Título", type: "text", required: true };
+const activeField: FormField = { key: "active", label: "Ativo", type: "boolean" };
+const nameField: FormField = { key: "name", label: "Nome", type: "text", required: true };
+const descField: FormField = { key: "description", label: "Descrição", type: "textarea" };
+
+const ruleLike = (
+  key: string, label: string, singular: string, path: string, extra: Partial<ResourceDef> = {},
+): ResourceDef => ({
+  ...base,
+  key, label, group: "rules", singular, collection: `${singular}s`,
+  active: { key: "active", on: true, off: false },
+  endpoints: {
+    list: `/api/v2/${path}?per_page=100`,
+    show: `/api/v2/${path}/{id}`,
+    create: `/api/v2/${path}`,
+    update: `/api/v2/${path}/{id}`,
+    delete: `/api/v2/${path}/{id}`,
+    bulkUpdate: `/api/v2/${path}/update_many`,
+    bulkDelete: `/api/v2/${path}/destroy_many`,
+  },
+  columns: [idCol, { key: "title", label: "Título" }, activeCol, { key: "position", label: "Posição", kind: "count" }, updatedCol],
+  searchKeys: ["title", "description"],
+  filters: [activeFilter],
+  form: [titleField, activeField, descField],
+  adminCenterPath: `/admin/objects-rules/rules/${path}`,
+  ...extra,
+});
+
+const soon = (key: string, label: string, group: GroupKey): ResourceDef => ({
+  ...base,
+  key, label, group, status: "soon", singular: key, collection: key,
+  endpoints: { list: "" }, columns: [], searchKeys: [], adminCenterPath: "/admin", readOnly: true, canClone: false,
+});
+
+export const RESOURCES: ResourceDef[] = [
+  // --- Regras ---
+  ruleLike("triggers", "Gatilhos", "trigger", "triggers", {
+    endpoints: {
+      list: "/api/v2/triggers?per_page=100",
+      show: "/api/v2/triggers/{id}",
+      create: "/api/v2/triggers",
+      update: "/api/v2/triggers/{id}",
+      delete: "/api/v2/triggers/{id}",
+      reorder: { path: "/api/v2/triggers/reorder", bodyKey: "trigger_ids" },
+      bulkUpdate: "/api/v2/triggers/update_many",
+      bulkDelete: "/api/v2/triggers/destroy_many",
+    },
+    template: { title: "Novo gatilho", active: false, conditions: { all: [{ field: "status", operator: "is", value: "new" }], any: [] }, actions: [] },
+    hint: "Contas com categorias de gatilhos podem exigir outro endpoint para reordenar; a Zendesk informará o erro.",
+  }),
+  ruleLike("automations", "Automações", "automation", "automations", {
+    template: { title: "Nova automação", active: false, conditions: { all: [{ field: "status", operator: "is", value: "pending" }, { field: "SOLVED", operator: "greater_than", value: "24" }], any: [] }, actions: [] },
+  }),
+  ruleLike("macros", "Macros", "macro", "macros", {
+    endpoints: {
+      list: "/api/v2/macros?per_page=100",
+      show: "/api/v2/macros/{id}",
+      create: "/api/v2/macros",
+      update: "/api/v2/macros/{id}",
+      delete: "/api/v2/macros/{id}",
+      reorder: { path: "/api/v2/macros/reorder", bodyKey: "macro_ids" },
+      bulkUpdate: "/api/v2/macros/update_many",
+      bulkDelete: "/api/v2/macros/destroy_many",
+    },
+    template: { title: "Nova macro", active: false, actions: [{ field: "status", value: "pending" }] },
+    adminCenterPath: "/admin/workspaces/agent-workspace/macros",
+  }),
+  ruleLike("views", "Visualizações", "view", "views", {
+    endpoints: {
+      list: "/api/v2/views?per_page=100",
+      show: "/api/v2/views/{id}",
+      create: "/api/v2/views",
+      update: "/api/v2/views/{id}",
+      delete: "/api/v2/views/{id}",
+      reorder: { path: "/api/v2/views/reorder", bodyKey: "view_ids" },
+      bulkUpdate: "/api/v2/views/update_many",
+      bulkDelete: "/api/v2/views/destroy_many",
+    },
+    template: { title: "Nova visualização", active: false, all: [{ field: "status", operator: "less_than", value: "solved" }], output: { columns: ["status", "requester", "created", "subject"] } },
+    adminCenterPath: "/admin/workspaces/agent-workspace/views",
+  }),
+  {
+    ...base,
+    key: "slas", label: "SLAs", group: "rules", singular: "sla_policy", collection: "sla_policies",
+    endpoints: {
+      list: "/api/v2/slas/policies",
+      show: "/api/v2/slas/policies/{id}",
+      create: "/api/v2/slas/policies",
+      update: "/api/v2/slas/policies/{id}",
+      delete: "/api/v2/slas/policies/{id}",
+      reorder: { path: "/api/v2/slas/policies/reorder", bodyKey: "sla_policy_ids" },
+    },
+    columns: [idCol, { key: "title", label: "Título" }, { key: "position", label: "Posição", kind: "count" }, updatedCol],
+    searchKeys: ["title", "description"],
+    form: [titleField, descField],
+    template: { title: "Nova política de SLA", filter: { all: [{ field: "ticket_type", operator: "is", value: "incident" }], any: [] }, policy_metrics: [] },
+    adminCenterPath: "/admin/objects-rules/rules/slas",
+    hint: "SLAs exigem um plano com essa funcionalidade.",
+  },
+  {
+    ...base,
+    key: "schedules", label: "Horários", group: "rules", singular: "schedule", collection: "schedules", titleKey: "name",
+    endpoints: {
+      list: "/api/v2/business_hours/schedules",
+      show: "/api/v2/business_hours/schedules/{id}",
+      create: "/api/v2/business_hours/schedules",
+      update: "/api/v2/business_hours/schedules/{id}",
+      delete: "/api/v2/business_hours/schedules/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "time_zone", label: "Fuso" }, updatedCol],
+    searchKeys: ["name", "time_zone"],
+    form: [nameField, { key: "time_zone", label: "Fuso horário", type: "text", help: "Ex.: Brasilia" }],
+    template: { name: "Novo horário", time_zone: "Brasilia", intervals: [] },
+    adminCenterPath: "/admin/objects-rules/rules/schedules",
+  },
+
+  // --- Tickets ---
+  {
+    ...base,
+    key: "ticket-fields", label: "Campos de ticket", group: "tickets", singular: "ticket_field", collection: "ticket_fields",
+    active: { key: "active", on: true, off: false },
+    endpoints: {
+      list: "/api/v2/ticket_fields",
+      show: "/api/v2/ticket_fields/{id}",
+      create: "/api/v2/ticket_fields",
+      update: "/api/v2/ticket_fields/{id}",
+      delete: "/api/v2/ticket_fields/{id}",
+    },
+    columns: [idCol, { key: "title", label: "Título" }, { key: "type", label: "Tipo" }, activeCol, updatedCol],
+    searchKeys: ["title", "type", "description"],
+    filters: [activeFilter],
+    form: [titleField, activeField, { key: "description", label: "Descrição", type: "textarea" }, { key: "required", label: "Obrigatório para agentes", type: "boolean" }],
+    template: { type: "text", title: "Novo campo", active: true },
+    adminCenterPath: "/admin/objects-rules/tickets/ticket-fields",
+  },
+  {
+    ...base,
+    key: "ticket-forms", label: "Formulários", group: "tickets", singular: "ticket_form", collection: "ticket_forms", titleKey: "name",
+    active: { key: "active", on: true, off: false },
+    endpoints: {
+      list: "/api/v2/ticket_forms",
+      show: "/api/v2/ticket_forms/{id}",
+      create: "/api/v2/ticket_forms",
+      update: "/api/v2/ticket_forms/{id}",
+      delete: "/api/v2/ticket_forms/{id}",
+      reorder: { path: "/api/v2/ticket_forms/reorder", bodyKey: "ticket_form_ids" },
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, activeCol, { key: "position", label: "Posição", kind: "count" }, updatedCol],
+    searchKeys: ["name", "display_name"],
+    filters: [activeFilter],
+    form: [nameField, { key: "display_name", label: "Nome exibido", type: "text" }, activeField],
+    template: { name: "Novo formulário", display_name: "Novo formulário", active: false, ticket_field_ids: [] },
+    adminCenterPath: "/admin/objects-rules/tickets/ticket-forms",
+  },
+  {
+    ...base,
+    key: "custom-statuses", label: "Status personalizados", group: "tickets", singular: "custom_status", collection: "custom_statuses", titleKey: "agent_label",
+    active: { key: "active", on: true, off: false },
+    endpoints: {
+      list: "/api/v2/custom_statuses",
+      show: "/api/v2/custom_statuses/{id}",
+      create: "/api/v2/custom_statuses",
+      update: "/api/v2/custom_statuses/{id}",
+    },
+    columns: [idCol, { key: "agent_label", label: "Rótulo (agente)" }, { key: "end_user_label", label: "Rótulo (cliente)" }, { key: "status_category", label: "Categoria" }, activeCol, updatedCol],
+    searchKeys: ["agent_label", "end_user_label", "status_category"],
+    filters: [activeFilter],
+    form: [
+      { key: "agent_label", label: "Rótulo (agente)", type: "text", required: true },
+      { key: "end_user_label", label: "Rótulo (cliente)", type: "text" },
+      { key: "status_category", label: "Categoria", type: "select", options: ["new", "open", "pending", "hold", "solved"].map((v) => ({ value: v, label: v })) },
+      activeField,
+    ],
+    template: { status_category: "pending", agent_label: "Novo status", end_user_label: "Novo status", active: true },
+    adminCenterPath: "/admin/objects-rules/tickets/ticket-statuses",
+    hint: "Status personalizados podem ser desativados, mas não excluídos.",
+  },
+  {
+    ...base,
+    key: "tags", label: "Tags", group: "tickets", singular: "tag", collection: "tags", idKey: "name", titleKey: "name", paginate: "cursor",
+    endpoints: { list: "/api/v2/tags?page[size]=100" },
+    columns: [{ key: "name", label: "Tag" }, { key: "count", label: "Usos", kind: "count" }],
+    searchKeys: ["name"], readOnly: true, canClone: false,
+    adminCenterPath: "/admin/objects-rules/tickets/tags",
+    hint: "A Zendesk não permite editar tags por esta API; a lista é somente leitura.",
+  },
+
+  // --- Pessoas ---
+  soon("users", "Usuários", "people"),
+  {
+    ...base,
+    key: "groups", label: "Grupos", group: "people", singular: "group", collection: "groups", titleKey: "name",
+    endpoints: {
+      list: "/api/v2/groups?per_page=100",
+      show: "/api/v2/groups/{id}",
+      create: "/api/v2/groups",
+      update: "/api/v2/groups/{id}",
+      delete: "/api/v2/groups/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "description", label: "Descrição" }, updatedCol],
+    searchKeys: ["name", "description"],
+    form: [nameField, descField],
+    template: { name: "Novo grupo", description: "" },
+    adminCenterPath: "/admin/people/team/groups",
+  },
+  {
+    ...base,
+    key: "organizations", label: "Organizações", group: "people", singular: "organization", collection: "organizations", titleKey: "name",
+    endpoints: {
+      list: "/api/v2/organizations?per_page=100",
+      show: "/api/v2/organizations/{id}",
+      create: "/api/v2/organizations",
+      update: "/api/v2/organizations/{id}",
+      delete: "/api/v2/organizations/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "domain_names", label: "Domínios" }, updatedCol],
+    searchKeys: ["name", "domain_names", "details", "notes"],
+    form: [nameField, { key: "details", label: "Detalhes", type: "textarea" }, { key: "notes", label: "Notas", type: "textarea" }],
+    template: { name: "Nova organização" },
+    adminCenterPath: "/admin/people/organizations",
+  },
+  {
+    ...base,
+    key: "user-fields", label: "Campos de usuário", group: "people", singular: "user_field", collection: "user_fields",
+    active: { key: "active", on: true, off: false },
+    endpoints: {
+      list: "/api/v2/user_fields",
+      show: "/api/v2/user_fields/{id}",
+      create: "/api/v2/user_fields",
+      update: "/api/v2/user_fields/{id}",
+      delete: "/api/v2/user_fields/{id}",
+      reorder: { path: "/api/v2/user_fields/reorder", bodyKey: "user_field_ids" },
+    },
+    columns: [idCol, { key: "title", label: "Título" }, { key: "key", label: "Chave" }, { key: "type", label: "Tipo" }, activeCol, { key: "position", label: "Posição", kind: "count" }],
+    searchKeys: ["title", "key", "type"],
+    filters: [activeFilter],
+    form: [titleField, { key: "key", label: "Chave", type: "text", required: true }, activeField, descField],
+    template: { key: "novo_campo", type: "text", title: "Novo campo", active: true },
+    adminCenterPath: "/admin/people/configuration/user_fields",
+  },
+  {
+    ...base,
+    key: "organization-fields", label: "Campos de organização", group: "people", singular: "organization_field", collection: "organization_fields",
+    active: { key: "active", on: true, off: false },
+    endpoints: {
+      list: "/api/v2/organization_fields",
+      show: "/api/v2/organization_fields/{id}",
+      create: "/api/v2/organization_fields",
+      update: "/api/v2/organization_fields/{id}",
+      delete: "/api/v2/organization_fields/{id}",
+      reorder: { path: "/api/v2/organization_fields/reorder", bodyKey: "organization_field_ids" },
+    },
+    columns: [idCol, { key: "title", label: "Título" }, { key: "key", label: "Chave" }, { key: "type", label: "Tipo" }, activeCol, { key: "position", label: "Posição", kind: "count" }],
+    searchKeys: ["title", "key", "type"],
+    filters: [activeFilter],
+    form: [titleField, { key: "key", label: "Chave", type: "text", required: true }, activeField, descField],
+    template: { key: "novo_campo", type: "text", title: "Novo campo", active: true },
+    adminCenterPath: "/admin/people/configuration/organization_fields",
+  },
+  {
+    ...base,
+    key: "roles", label: "Funções", group: "people", singular: "custom_role", collection: "custom_roles", titleKey: "name",
+    endpoints: { list: "/api/v2/custom_roles" },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "description", label: "Descrição" }, { key: "role_type", label: "Tipo", kind: "count" }, updatedCol],
+    searchKeys: ["name", "description"], readOnly: true, canClone: false,
+    adminCenterPath: "/admin/people/team/roles",
+    hint: "Funções personalizadas dependem do plano. Nesta etapa a lista é somente leitura.",
+  },
+
+  // --- Conta ---
+  {
+    ...base,
+    key: "brands", label: "Marcas", group: "account", singular: "brand", collection: "brands", titleKey: "name",
+    active: { key: "active", on: true, off: false },
+    endpoints: {
+      list: "/api/v2/brands",
+      show: "/api/v2/brands/{id}",
+      create: "/api/v2/brands",
+      update: "/api/v2/brands/{id}",
+      delete: "/api/v2/brands/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "subdomain", label: "Subdomínio" }, activeCol, { key: "default", label: "Padrão", kind: "bool" }],
+    searchKeys: ["name", "subdomain"],
+    filters: [activeFilter],
+    form: [nameField, activeField],
+    template: { name: "Nova marca", subdomain: "novamarca" },
+    canClone: false,
+    adminCenterPath: "/admin/account/brand_management/brands",
+  },
+  {
+    ...base,
+    key: "support-addresses", label: "Endereços de suporte", group: "account", singular: "recipient_address", collection: "recipient_addresses", titleKey: "email",
+    endpoints: {
+      list: "/api/v2/recipient_addresses?per_page=100",
+      show: "/api/v2/recipient_addresses/{id}",
+      create: "/api/v2/recipient_addresses",
+      update: "/api/v2/recipient_addresses/{id}",
+      delete: "/api/v2/recipient_addresses/{id}",
+    },
+    columns: [idCol, { key: "email", label: "E-mail" }, { key: "name", label: "Nome" }, { key: "default", label: "Padrão", kind: "bool" }, { key: "brand_id", label: "Marca", kind: "id" }],
+    searchKeys: ["email", "name"],
+    form: [{ key: "email", label: "E-mail", type: "text", required: true }, { key: "name", label: "Nome", type: "text" }],
+    template: { email: "suporte@example.com", name: "Suporte" },
+    canClone: false,
+    adminCenterPath: "/admin/channels/talk_and_email/email",
+  },
+  soon("dynamic-content", "Conteúdo dinâmico", "account"),
+  {
+    ...base,
+    key: "webhooks", label: "Webhooks", group: "account", singular: "webhook", collection: "webhooks", titleKey: "name", paginate: "cursor",
+    active: { key: "status", on: "active", off: "inactive" },
+    endpoints: {
+      list: "/api/v2/webhooks?page[size]=100",
+      show: "/api/v2/webhooks/{id}",
+      create: "/api/v2/webhooks",
+      update: "/api/v2/webhooks/{id}",
+      delete: "/api/v2/webhooks/{id}",
+    },
+    columns: [{ key: "id", label: "ID", kind: "id" }, { key: "name", label: "Nome" }, { key: "endpoint", label: "Endpoint" }, { key: "status", label: "Status" }, { key: "http_method", label: "Método" }],
+    searchKeys: ["name", "endpoint", "description"],
+    filters: [{ key: "status", label: "Status", options: [{ value: "active", label: "Ativos" }, { value: "inactive", label: "Inativos" }] }],
+    form: [nameField, { key: "endpoint", label: "Endpoint (https)", type: "text", required: true }, { key: "http_method", label: "Método", type: "select", options: ["POST", "GET", "PUT", "PATCH", "DELETE"].map((v) => ({ value: v, label: v })) }],
+    template: { name: "Novo webhook", endpoint: "https://example.com/hook", http_method: "POST", request_format: "json", status: "inactive" },
+    canClone: false,
+    adminCenterPath: "/admin/apps-integrations/webhooks/webhooks",
+    hint: "Credenciais de autenticação do webhook nunca são exibidas nem guardadas no histórico.",
+  },
+  {
+    ...base,
+    key: "audit", label: "Auditoria", group: "account", singular: "audit_log", collection: "audit_logs", titleKey: "action", paginate: "cursor",
+    endpoints: { list: "/api/v2/audit_logs?page[size]=100&sort=-created_at" },
+    columns: [
+      { key: "created_at", label: "Quando", kind: "date" }, { key: "actor_name", label: "Autor" }, { key: "action", label: "Ação" },
+      { key: "source_label", label: "Origem" }, { key: "change_description", label: "Descrição" },
+    ],
+    searchKeys: ["actor_name", "action", "source_label", "change_description"], readOnly: true, canClone: false,
+    adminCenterPath: "/admin/account/security/audit_log",
+    hint: "Mostra as 300 entradas mais recentes. Exige plano com log de auditoria.",
+  },
+];
+
+export const RESOURCE_BY_KEY = new Map(RESOURCES.map((r) => [r.key, r]));
+export const getResource = (key: string) => RESOURCE_BY_KEY.get(key);
+
+export const resourcePath = (def: ResourceDef, template: string | undefined, id?: string) =>
+  (template ?? "").replace("{id}", encodeURIComponent(id ?? ""));
+
+/** Campos que nunca devem ser reenviados numa escrita (somente leitura na Zendesk). */
+export const READONLY_KEYS = ["id", "url", "created_at", "updated_at", "default_count", "usage_1h", "usage_24h", "usage_7d", "usage_30d"];
