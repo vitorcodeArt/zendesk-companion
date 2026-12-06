@@ -84,8 +84,8 @@ acompanhadas, cache de tickets e notas são mantidos.
 - **Rotacione o token periodicamente** (peça a um admin para gerar um novo e use "Atualizar token").
 - Ao desconectar uma conexão por API token, só a credencial local é apagada: peça ao admin para
   **revogar o token na Zendesk** se ele não for mais usado.
-- Funcionalidades de admin (etapa 4) checam `connection.zendeskRole === "admin"` (ver
-  `src/lib/zendesk/permissions.ts`) e ficam desabilitadas na UI para os demais.
+- A área [Administração](#administração-admin) exige conexão de administração com
+  `zendeskRole === "admin"`; para os demais o menu nem aparece.
 
 ## Conector MCP (Claude no claude.ai)
 
@@ -143,6 +143,49 @@ npx @modelcontextprotocol/inspector
 
 Variáveis: `APP_URL` (obrigatória em produção, https) e `MCP_ALLOWED_EMAILS` (obrigatória em produção). As tabelas novas (`McpClient`, `McpAuthCode`,
 `McpToken`, `TicketDraft`) entram pela migration `20261206000000_mcp_oauth_drafts`, aplicada no build pelo `prisma migrate deploy`.
+
+## Administração (/admin)
+
+Área para operar manualmente instâncias em que você é **admin**, com o que se faz no Admin Center.
+
+### Habilitar
+
+1. Em `/connect` ou `/settings`, conecte a instância marcando **Conexão de administração** (OAuth ou e-mail + API token).
+   Conexões OAuth marcadas pedem o escopo `read write`; as demais continuam só com `read`.
+2. Opcional (OAuth): informe **Client ID / Secret** próprios daquela conexão (o secret é guardado com AES-256-GCM).
+   Sem eles, valem `ZENDESK_CLIENT_ID` / `ZENDESK_CLIENT_SECRET`. O redirect URL do client é o mesmo
+   (`<APP_URL>/api/zendesk/oauth/callback`).
+3. O link **Administração** aparece no menu do usuário só quando a conexão é de administração e o papel é `admin`.
+   O papel é revalidado em `/api/v2/users/me` (cache de 10 min); agentes recebem 403.
+
+**Escopos mais restritivos.** A Zendesk também aceita escopos por recurso, como
+`triggers:read triggers:write automations:read automations:write macros:read macros:write`. O app pede `read write`
+porque a área cobre muitos recursos e nem todos têm escopo próprio. Para restringir, ajuste `oauthScope` em
+`src/lib/zendesk/oauth.ts` (mantendo `read`, usado pelo painel e pela checagem de papel) e reconecte.
+
+### O que há
+
+- **Visão geral:** contagens, recursos ativos da conta, últimas 10 alterações e atalho para o Admin Center.
+- **Listas por recurso:** busca, filtros, colunas, exportar JSON; criar, editar (abas Formulário e JSON), clonar
+  (inativo quando o recurso permite), ativar/desativar, excluir e reordenar. Toda escrita mostra o diff antes;
+  as destrutivas exigem digitar o subdomínio.
+- **Somente leitura:** Tags, Funções e Auditoria. **Em breve:** Usuários e Conteúdo dinâmico.
+- **Histórico:** cada escrita (inclusive as que falharam) guarda o antes e o depois, sem tokens e com campos
+  sensíveis ocultados. **Desfazer** reaplica o estado anterior, recria o excluído (com **ID novo**), exclui o criado
+  ou restaura a ordem. Operações em lote não são desfeitas.
+
+### Proteções
+
+- Toda rota `/api/admin/*` valida sessão, posse da conexão e papel admin.
+- **Somente leitura por conexão** (em `/settings`) bloqueia qualquer escrita.
+- Limite de 30 escritas por minuto por usuário.
+
+### Limitações
+
+- Testado com uma Zendesk simulada, ainda não com uma instância real. Comece por um sandbox.
+- Cada lista traz até cerca de 500 itens; acima disso a reordenação é desativada. Lote: até 100 itens.
+- Contas com categorias de gatilhos podem recusar a reordenação por este endpoint.
+- A migration `20261207000000_admin_area` é aplicada no próximo deploy.
 
 ## Deploy na Vercel + Neon
 
