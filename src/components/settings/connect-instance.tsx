@@ -46,19 +46,56 @@ export function ConnectInstance({
   );
 }
 
-function OAuthForm({ enabled }: { enabled: boolean }) {
+function AdminCheckbox({ checked, onChange, name }: { checked?: boolean; onChange?: (v: boolean) => void; name?: string }) {
   return (
-    <form action="/api/zendesk/connect" method="get" className="space-y-3 max-w-md">
-      {!enabled && (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-text">
+      <input
+        type="checkbox" name={name} checked={checked} onChange={onChange ? (e) => onChange(e.target.checked) : undefined}
+        className="mt-0.5 size-5 shrink-0 accent-[#4C5FD5]"
+      />
+      <span>
+        <b>Conexão de administração</b>
+        <span className="block text-xs text-muted">
+          Habilita a área Admin (só funciona se o seu papel na Zendesk for admin). Com OAuth, pede o escopo “read write”.
+        </span>
+      </span>
+    </label>
+  );
+}
+
+function OAuthForm({ enabled }: { enabled: boolean }) {
+  const [clientId, setClientId] = useState("");
+  const canSubmit = enabled || clientId.trim().length > 0;
+  return (
+    // POST: o Client Secret vai no corpo, nunca na URL
+    <form action="/api/zendesk/connect" method="post" className="space-y-3 max-w-md" autoComplete="off">
+      {!canSubmit && (
         <p className="text-sm text-warning-fg">
-          OAuth não configurado (defina ZENDESK_CLIENT_ID e ZENDESK_CLIENT_SECRET).
+          Sem OAuth client global (ZENDESK_CLIENT_ID e ZENDESK_CLIENT_SECRET). Informe o Client ID e o Client Secret da instância abaixo.
         </p>
       )}
       <label className="block text-sm">
         Subdomínio
         <input name="subdomain" required pattern="[a-z0-9\-]+" placeholder="minhaempresa" className={inputCls} />
       </label>
-      <Button type="submit" disabled={!enabled}>Conectar com OAuth</Button>
+      <AdminCheckbox name="admin" />
+      <details className="rounded-md border border-line p-3 text-sm">
+        <summary className="min-h-9 cursor-pointer font-medium">OAuth client desta instância (opcional)</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-xs text-muted">
+            Se ficar vazio, usa o OAuth client global do app. O Client Secret é guardado criptografado.
+          </p>
+          <label className="block text-sm">
+            Client ID
+            <input name="clientId" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" className={inputCls} />
+          </label>
+          <label className="block text-sm">
+            Client Secret
+            <input name="clientSecret" type="password" autoComplete="new-password" className={inputCls} />
+          </label>
+        </div>
+      </details>
+      <Button type="submit" disabled={!canSubmit}>Conectar com OAuth</Button>
     </form>
   );
 }
@@ -71,13 +108,14 @@ function ApiTokenForm({ prefill }: { prefill?: { subdomain: string; email: strin
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState(false);
+  const [admin, setAdmin] = useState(false);
   const [pending, start] = useTransition();
 
   function submit(replaceOAuth: boolean) {
     setError(null);
     setDone(false);
     start(async () => {
-      const r = await connectWithApiToken({ subdomain, email, token }, { replaceOAuth });
+      const r = await connectWithApiToken({ subdomain, email, token, admin }, { replaceOAuth });
       if (r.ok) {
         setToken("");
         setConfirm(false);
@@ -124,6 +162,7 @@ function ApiTokenForm({ prefill }: { prefill?: { subdomain: string; email: strin
         O token é gerado por um admin em Admin Center &gt; Apps e integrações &gt; APIs &gt; API da Zendesk.
         As chamadas serão feitas com as permissões do usuário do e-mail informado.
       </p>
+      <AdminCheckbox checked={admin} onChange={setAdmin} />
       {error && <p role="alert" className="text-sm text-danger-fg">{error}</p>}
       {done && <p role="status" className="text-sm text-success-fg">Conectado com sucesso.</p>}
       {confirm && (

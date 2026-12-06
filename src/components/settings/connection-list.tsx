@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
-import { disconnectConnection } from "@/lib/zendesk/actions";
+import { disconnectConnection, setAdminReadOnly } from "@/lib/zendesk/actions";
 
 export type ConnectionView = {
   id: string;
@@ -12,6 +12,10 @@ export type ConnectionView = {
   needsReconnect: boolean;
   zendeskEmail: string | null;
   zendeskRole: string | null;
+  isAdminConnection: boolean;
+  adminReadOnly: boolean;
+  /** Usa OAuth client próprio (e não o global). */
+  ownOAuthClient: boolean;
 };
 
 export function ConnectionList({
@@ -36,8 +40,25 @@ export function ConnectionList({
             <span className="font-medium">{c.subdomain}.zendesk.com</span>
             <Badge tone="neutral">{c.authType === "OAUTH" ? "OAuth" : "API token"}</Badge>
             <Badge tone={c.needsReconnect ? "danger" : "success"}>{c.needsReconnect ? "precisa reconectar" : "ativo"}</Badge>
+            {c.isAdminConnection && <Badge tone="info">Administração</Badge>}
+            {c.ownOAuthClient && <Badge tone="neutral">OAuth client próprio</Badge>}
             <span className="text-xs text-muted">{c.zendeskEmail} · {c.zendeskRole}</span>
           </div>
+          {c.isAdminConnection && (
+            <div className="space-y-2">
+              {c.zendeskRole !== "admin" && (
+                <p className="text-xs text-warning-fg">Seu papel nesta instância é “{c.zendeskRole}”: a área Admin ficará bloqueada.</p>
+              )}
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text">
+                <input
+                  type="checkbox" defaultChecked={c.adminReadOnly} disabled={pending}
+                  onChange={(e) => start(async () => { await setAdminReadOnly(c.id, e.target.checked); })}
+                  className="size-5 accent-[#4C5FD5]"
+                />
+                Modo somente leitura no Admin (bloqueia qualquer escrita)
+              </label>
+            </div>
+          )}
           <div className="flex gap-2">
             {c.authType === "API_TOKEN" ? (
               <Button size="sm" variant="outline" onClick={() => onUpdateToken?.(c)}>Atualizar token</Button>

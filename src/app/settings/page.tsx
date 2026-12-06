@@ -22,6 +22,7 @@ async function SettingsContent() {
       orderBy: { createdAt: "asc" },
       select: {
         id: true, subdomain: true, authType: true, needsReconnect: true, zendeskEmail: true, zendeskRole: true,
+        isAdminConnection: true, adminReadOnly: true, oauthClientId: true,
         views: {
           orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
           select: { id: true, zendeskViewId: true, title: true, isDefault: true },
@@ -43,7 +44,10 @@ async function SettingsContent() {
   return (
     <>
       <SettingsCard title="Conexões" description="Instâncias da Zendesk, método de autenticação e status.">
-        <SettingsClient connections={connections} oauthEnabled={oauthConfigured()} />
+        <SettingsClient
+          connections={connections.map(({ oauthClientId, ...c }) => ({ ...c, ownOAuthClient: Boolean(oauthClientId) }))}
+          oauthEnabled={oauthConfigured()}
+        />
       </SettingsCard>
       <SettingsCard title="Views" description="Defina quais views alimentam o painel e qual abre por padrão.">
         <ViewsSection

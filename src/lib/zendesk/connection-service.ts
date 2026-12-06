@@ -57,8 +57,10 @@ export async function upsertApiTokenConnection(args: {
   token: string;
   profile: ZendeskProfile;
   replaceOAuth: boolean;
+  /** "Conexão de administração" (habilita /admin se o papel for admin). Omitido: mantém o atual. */
+  isAdminConnection?: boolean;
 }): Promise<UpsertResult> {
-  const { userId, subdomain, email, token, profile, replaceOAuth } = args;
+  const { userId, subdomain, email, token, profile, replaceOAuth, isAdminConnection } = args;
   const existing = await prisma.zendeskConnection.findUnique({
     where: { userId_subdomain: { userId, subdomain } },
   });
@@ -72,6 +74,9 @@ export async function upsertApiTokenConnection(args: {
     accessTokenEnc: null,
     refreshTokenEnc: null,
     tokenExpiresAt: null,
+    oauthClientId: null,
+    oauthClientSecretEnc: null,
+    ...(isAdminConnection === undefined ? {} : { isAdminConnection }),
     zendeskUserId: String(profile.id),
     zendeskName: profile.name,
     zendeskEmail: profile.email,
@@ -94,9 +99,15 @@ export async function upsertOAuthConnection(args: {
   refreshToken?: string;
   expiresIn?: number;
   profile: ZendeskProfile;
+  /** Marca como "Conexão de administração" (escopo read write). Omitido: mantém o valor atual. */
+  isAdminConnection?: boolean;
+  /** OAuth client próprio da conexão. Omitido: mantém o atual (ou usa os globais). */
+  oauthClient?: { clientId: string; clientSecret: string };
 }) {
-  const { userId, subdomain, accessToken, refreshToken, expiresIn, profile } = args;
+  const { userId, subdomain, accessToken, refreshToken, expiresIn, profile, isAdminConnection, oauthClient } = args;
   const data = {
+    ...(isAdminConnection === undefined ? {} : { isAdminConnection }),
+    ...(oauthClient ? { oauthClientId: oauthClient.clientId, oauthClientSecretEnc: encrypt(oauthClient.clientSecret) } : {}),
     authType: ZendeskAuthType.OAUTH,
     accessTokenEnc: encrypt(accessToken),
     refreshTokenEnc: refreshToken ? encrypt(refreshToken) : null,

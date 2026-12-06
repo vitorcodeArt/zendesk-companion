@@ -18,7 +18,7 @@ export type ConnectResult =
   | { ok: false; error: string; needsConfirmation?: boolean };
 
 export async function connectWithApiToken(
-  input: { subdomain: string; email: string; token: string },
+  input: { subdomain: string; email: string; token: string; admin?: boolean },
   opts: { replaceOAuth?: boolean } = {},
 ): Promise<ConnectResult> {
   const userId = await requireUserId();
@@ -31,6 +31,7 @@ export async function connectWithApiToken(
     const profile = await verifyApiToken(subdomain, email, token);
     const result = await upsertApiTokenConnection({
       userId, subdomain, email, token, profile, replaceOAuth: opts.replaceOAuth === true,
+      isAdminConnection: input.admin === true,
     });
     if (result.status === "needs-confirmation") {
       return {
@@ -87,4 +88,12 @@ export async function importViews(connectionId: string): Promise<{ imported: num
     skipDuplicates: true,
   });
   return { imported: res.count };
+}
+
+/** Modo somente leitura da área admin: bloqueia qualquer escrita na instância. Só do próprio usuário. */
+export async function setAdminReadOnly(connectionId: string, readOnly: boolean): Promise<{ ok: boolean }> {
+  const userId = await requireUserId();
+  const r = await prisma.zendeskConnection.updateMany({ where: { id: connectionId, userId }, data: { adminReadOnly: readOnly === true } });
+  revalidatePath("/settings");
+  return { ok: r.count === 1 };
 }
