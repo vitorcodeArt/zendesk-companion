@@ -39,7 +39,7 @@ async function Gate({ params, children }: { params: Promise<{ connectionId: stri
     select: { id: true, subdomain: true },
   });
   return (
-    <AdminShell instance={{ connectionId: conn.id, subdomain: conn.subdomain, readOnly: conn.adminReadOnly }} instances={instances}>
+    <AdminShell instance={{ connectionId: conn.id, subdomain: conn.subdomain, readOnly: conn.adminReadOnly, zendeskUserId: conn.zendeskUserId }} instances={instances}>
       {children}
     </AdminShell>
   );

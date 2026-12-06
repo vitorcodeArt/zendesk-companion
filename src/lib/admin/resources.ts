@@ -171,6 +171,7 @@ export const RESOURCES: ResourceDef[] = [
     },
     template: { title: "Nova macro", active: false, actions: [{ field: "status", value: "pending" }] },
     listFallback: "/api/v2/macros?per_page=100",
+    columns: [idCol, { key: "title", label: "Título" }, activeCol, { key: "usage_7d", label: "Uso 7 dias", kind: "count" }, { key: "usage_30d", label: "Uso 30 dias", kind: "count" }, updatedCol],
     adminCenterPath: "/admin/workspaces/agent-workspace/macros",
   }),
   ruleLike("views", "Visualizações", "view", "views", {

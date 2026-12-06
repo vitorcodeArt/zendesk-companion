@@ -18,8 +18,9 @@ export async function adminFetch<T>(connectionId: string, path: string, init?: {
   return data as T;
 }
 
-export function useResourceList(connectionId: string, resource: string) {
+export function useResourceList(connectionId: string, resource: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["admin", connectionId, "list", resource],
     queryFn: ({ signal }) => adminFetch<{ items: Item[]; truncated: boolean; fetchedAt: string }>(connectionId, `resources/${resource}`, { signal }),
     staleTime: 30_000,

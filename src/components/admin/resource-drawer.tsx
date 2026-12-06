@@ -6,6 +6,8 @@ import type { FormField, ResourceDef } from "@/lib/admin/resources";
 import { stableStringify } from "@/lib/admin/diff";
 import { cn } from "@/lib/utils";
 import { Drawer } from "./overlay";
+import { HANDLED_FIELDS, RuleEditor, blockingErrors } from "./rule-editors";
+import type { RuleData } from "./use-rules";
 import { getByPath, type Item } from "./use-admin";
 
 const input =
@@ -43,9 +45,9 @@ function FieldInput({ f, value, disabled, onChange }: { f: FormField; value: unk
 
 /** Detalhe/edição de um item, com as abas "Formulário" e "JSON" sincronizadas sobre o mesmo rascunho. */
 export function ResourceDrawer({
-  def, mode, title, initial, canWrite, onClose, onSubmit,
+  def, mode, title, initial, canWrite, data, onClose, onSubmit,
 }: {
-  def: ResourceDef; mode: "create" | "edit"; title: string; initial: Item; canWrite: boolean; onClose: () => void; onSubmit: (draft: Item) => void;
+  def: ResourceDef; mode: "create" | "edit"; title: string; initial: Item; canWrite: boolean; data: RuleData; onClose: () => void; onSubmit: (draft: Item) => void;
 }) {
   const [tab, setTab] = useState<"form" | "json">("form");
   const [draft, setDraft] = useState<Item>(initial);
@@ -54,12 +56,6 @@ export function ResourceDrawer({
   const editable = canWrite && !def.readOnly && (mode === "create" ? Boolean(def.endpoints.create) : Boolean(def.endpoints.update));
   const dirty = mode === "create" || stableStringify(draft) !== stableStringify(initial);
   const missing = def.form.filter((f) => f.required && f.type !== "boolean" && (getByPath(draft, f.key) === undefined || getByPath(draft, f.key) === "" || getByPath(draft, f.key) === null));
-
-  const setField = (key: string, v: unknown) => {
-    const next = { ...draft, [key]: v };
-    setDraft(next);
-    setJsonText(JSON.stringify(next, null, 2));
-  };
 
   function onJson(text: string) {
     setJsonText(text);
@@ -73,11 +69,18 @@ export function ResourceDrawer({
     }
   }
 
-  const blocked = !editable || !dirty || Boolean(jsonError) || missing.length > 0;
+  const invalid = blockingErrors(def.key, draft);
+  const blocked = !editable || !dirty || Boolean(jsonError) || missing.length > 0 || invalid.length > 0;
+  const fields = def.form.filter((f) => !HANDLED_FIELDS[def.key]?.includes(f.key));
+  const wide = data.isRule || def.key === "schedules";
+  const change = (next: Item) => {
+    setDraft(next);
+    setJsonText(JSON.stringify(next, null, 2));
+  };
 
   return (
     <Drawer
-      title={title} onClose={onClose}
+      title={title} onClose={onClose} wide={wide}
       footer={
         <>
           {!editable && <span className="mr-auto text-xs text-muted">Somente leitura</span>}
@@ -102,12 +105,9 @@ export function ResourceDrawer({
 
         {tab === "form" ? (
           <div role="tabpanel" id="panel-form" aria-labelledby="tab-form" className="space-y-4">
-            {def.form.length === 0 ? (
-              <p className="text-sm text-muted">Este recurso não tem campos simples. Use a aba JSON.</p>
-            ) : (
-              def.form.map((f) => <FieldInput key={f.key} f={f} value={getByPath(draft, f.key)} disabled={!editable} onChange={(v) => setField(f.key, v)} />)
-            )}
-            <p className="text-xs text-muted">Regras, condições e ações complexas são editadas na aba JSON.</p>
+            {fields.length === 0 && !wide && <p className="text-sm text-muted">Este recurso não tem campos simples. Use a aba JSON.</p>}
+            {fields.map((f) => <FieldInput key={f.key} f={f} value={getByPath(draft, f.key)} disabled={!editable} onChange={(v) => change({ ...draft, [f.key]: v })} />)}
+            <RuleEditor resource={def.key} draft={draft} onChange={change} disabled={!editable} data={data} itemId={mode === "edit" ? String(initial[def.idKey]) : null} />
             {def.hint && <p className="rounded-lg bg-info-bg p-3 text-xs text-info-fg">{def.hint}</p>}
           </div>
         ) : (

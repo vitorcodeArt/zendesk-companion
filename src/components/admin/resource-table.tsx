@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   LuArrowDown, LuArrowUp, LuArrowUpDown, LuChevronLeft, LuChevronRight, LuColumns3, LuCopy, LuDownload, LuEllipsis,
   LuListOrdered, LuPlus, LuPower, LuPowerOff, LuSearch, LuTrash2,
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Menu, MenuItem, MenuLabel } from "@/components/ui/menu";
-import type { Column, ResourceDef } from "@/lib/admin/resources";
+import type { Column, FilterDef, ResourceDef } from "@/lib/admin/resources";
 import { cn } from "@/lib/utils";
 import { getByPath, itemTitle, type Item } from "./use-admin";
 
@@ -42,8 +42,14 @@ function toggled(s: Set<string>, key: string) {
 const sortValue = (v: unknown) => (typeof v === "number" ? v : typeof v === "boolean" ? Number(v) : String(v ?? "").toLowerCase());
 
 export function ResourceTable({
-  def, items, canWrite, onOpen, onNew, onClone, onToggle, onDelete, onBulk, onExport, onReorder,
+  def, items, canWrite, onOpen, onNew, onClone, onToggle, onDelete, onBulk, onExport, onReorder, summary, searchText, extraColumns = [], extraFilters = [],
 }: {
+  /** Texto sob o título (a regra em português). */
+  summary?: (item: Item) => string;
+  /** Busca adicional (dentro de condições/ações). */
+  searchText?: (item: Item) => string;
+  extraColumns?: { key: string; label: string; render: (item: Item) => ReactNode }[];
+  extraFilters?: (FilterDef & { get: (item: Item) => string })[];
   def: ResourceDef;
   items: Item[];
   canWrite: boolean;
@@ -69,9 +75,13 @@ export function ResourceTable({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let list = items.filter((it) => {
-      for (const [k, v] of Object.entries(filters)) if (v && String(getByPath(it, k)) !== v) return false;
+      for (const [k, v] of Object.entries(filters)) {
+        const extra = extraFilters.find((f) => f.key === k);
+        if (v && (extra ? extra.get(it) : String(getByPath(it, k))) !== v) return false;
+      }
       if (!q) return true;
-      return def.searchKeys.some((k) => String(getByPath(it, k) ?? "").toLowerCase().includes(q)) || idOf(def, it) === q;
+      if (def.searchKeys.some((k) => String(getByPath(it, k) ?? "").toLowerCase().includes(q)) || idOf(def, it) === q) return true;
+      return Boolean(searchText?.(it).includes(q));
     });
     if (sort) {
       list = [...list].sort((a, b) => {
@@ -80,7 +90,7 @@ export function ResourceTable({
       });
     }
     return list;
-  }, [items, search, filters, sort, def]);
+  }, [items, search, filters, sort, def, searchText, extraFilters]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const cur = Math.min(page, pages - 1);
@@ -110,7 +120,7 @@ export function ResourceTable({
             className="min-h-11 w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-9 text-base text-text placeholder:text-muted focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none sm:text-sm md:min-h-10"
           />
         </div>
-        {def.filters.map((f) => (
+        {[...def.filters, ...extraFilters].map((f) => (
           <select
             key={f.key} aria-label={f.label} value={filters[f.key] ?? ""} onChange={(e) => { setFilters((s) => ({ ...s, [f.key]: e.target.value })); setPage(0); }}
             className="min-h-11 rounded-lg border border-line bg-surface px-3 text-base text-text focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none sm:text-sm md:min-h-10"
@@ -185,6 +195,7 @@ export function ResourceTable({
                     </th>
                   );
                 })}
+                {extraColumns.map((c) => <th key={c.key} scope="col" className="px-3 py-2 font-semibold">{c.label}</th>)}
                 <th scope="col" className="w-12 px-3 py-2"><span className="sr-only">Ações</span></th>
               </tr>
             </thead>
@@ -201,7 +212,7 @@ export function ResourceTable({
                       />
                     </td>
                     {visibleCols.map((c, i) => (
-                      <td key={c.key} className="max-w-[22rem] px-3 py-2 align-top">
+                      <td key={c.key} className={cn("max-w-[22rem] px-3 py-2 align-top", summary && c.key === def.titleKey && "min-w-64")}>
                         {i === 0 || c.key === def.titleKey ? (
                           <button type="button" onClick={() => onOpen(it)} className="rounded text-left font-medium text-text hover:underline focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none">
                             <CellValue col={c} value={getByPath(it, c.key)} />
@@ -209,8 +220,10 @@ export function ResourceTable({
                         ) : (
                           <CellValue col={c} value={getByPath(it, c.key)} />
                         )}
+                        {summary && c.key === def.titleKey && <span className="line-clamp-2 block text-xs text-muted">{summary(it)}</span>}
                       </td>
                     ))}
+                    {extraColumns.map((c) => <td key={c.key} className="px-3 py-2 align-top whitespace-nowrap">{c.render(it)}</td>)}
                     <td className="px-2 py-1 text-right">
                       <Menu
                         align="right"

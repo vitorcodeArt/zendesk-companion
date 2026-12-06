@@ -18,6 +18,11 @@ function Overlay({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // em ref: um re-render do pai (nova função onClose) não pode roubar o foco de quem está digitando
+  const state = useRef({ onClose, busy });
+  useEffect(() => {
+    state.current = { onClose, busy };
+  });
 
   useEffect(() => {
     const me = Symbol("overlay");
@@ -29,8 +34,8 @@ function Overlay({
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== me) return;
-      if (e.key === "Escape" && !busy) {
-        onClose();
+      if (e.key === "Escape" && !state.current.busy) {
+        state.current.onClose();
       }
       if (e.key === "Tab" && node) {
         const els = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)];
@@ -47,7 +52,7 @@ function Overlay({
       document.body.style.overflow = overflow;
       prev?.focus?.();
     };
-  }, [onClose, busy]);
+  }, []);
 
   return createPortal(
     <div className={cn("fixed inset-0 z-50 flex bg-black/50", side === "right" ? "justify-end" : "items-center justify-center p-3 sm:p-6")} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
@@ -55,7 +60,7 @@ function Overlay({
         ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         className={cn(
           "flex max-h-full flex-col bg-surface text-text shadow-xl focus:outline-none",
-          side === "right" ? "h-full w-full max-w-2xl border-l border-line" : cn("w-full rounded-2xl border border-line", wide ? "max-w-5xl" : "max-w-xl"),
+          side === "right" ? cn("h-full w-full border-l border-line", wide ? "max-w-4xl" : "max-w-2xl") : cn("w-full rounded-2xl border border-line", wide ? "max-w-5xl" : "max-w-xl"),
         )}
       >
         <header className="flex items-center gap-3 border-b border-line px-5 py-3">
@@ -73,4 +78,4 @@ function Overlay({
 }
 
 export const Modal = (p: Omit<Parameters<typeof Overlay>[0], "side">) => <Overlay side="center" {...p} />;
-export const Drawer = (p: Omit<Parameters<typeof Overlay>[0], "side" | "wide">) => <Overlay side="right" {...p} />;
+export const Drawer = (p: Omit<Parameters<typeof Overlay>[0], "side">) => <Overlay side="right" {...p} />;

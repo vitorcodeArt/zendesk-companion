@@ -7,6 +7,7 @@ import { validateAutomation } from "../rules/validate";
 import { fromDayInterval, intervalErrors, toDayInterval } from "../rules/schedule";
 import { getTarget, setTarget } from "../rules/sla";
 import { joinTitle, readRestriction, splitTitle, writeRestriction } from "../rules/macro";
+import { buildLayout, groupTriggers, moveItem } from "../rules/layout";
 
 const defs = normalizeDefinitions({
   definitions: {
@@ -155,5 +156,24 @@ describe("horários, SLA e macros", () => {
     expect(joinTitle("", "Oi")).toBe("Oi");
     expect(readRestriction({ restriction: { type: "User", id: 5 } }, "5").mode).toBe("me");
     expect(writeRestriction({}, "groups", { groupIds: [1, 2] })).toEqual({ restriction: { type: "Group", id: 1, ids: [1, 2] } });
+  });
+});
+
+describe("organização de gatilhos", () => {
+  const cats = [{ id: "2", name: "B", position: 1 }, { id: "1", name: "A", position: 0 }];
+  const trg = [{ id: 10, category_id: "1", position: 2 }, { id: 11, category_id: "1", position: 1 }, { id: 12, category_id: "2", position: 1 }];
+  const cols = groupTriggers(cats, trg);
+  it("agrupa por categoria na ordem de execução", () => {
+    expect(cols.map((c) => [c.name, c.triggers.map((t) => t.id)])).toEqual([["A", [11, 10]], ["B", [12]]]);
+  });
+  it("sem mudança não envia nada", () => expect(buildLayout(cols, cols)).toEqual({ categories: [], triggers: [] }));
+  it("mover entre categorias envia só o que mudou de lugar", () => {
+    expect(buildLayout(cols, moveItem(cols, "10", "2", 0))).toEqual({
+      categories: [],
+      triggers: [{ id: "10", position: 1, category_id: "2" }, { id: "12", position: 2, category_id: "2" }],
+    });
+  });
+  it("trocar a ordem das categorias envia as posições delas", () => {
+    expect(buildLayout(cols, [cols[1], cols[0]]).categories).toEqual([{ id: "2", position: 0 }, { id: "1", position: 1 }]);
   });
 });

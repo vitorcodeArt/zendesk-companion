@@ -52,6 +52,8 @@ export type ConfirmRequest = {
   confirmLabel: string;
   /** Aviso extra (ex.: "o ID será novo"). */
   warning?: string | null;
+  /** A regra em português, antes e depois. */
+  summary?: { before?: string; after?: string };
   /** Ação destrutiva: exige digitar o subdomínio da instância. */
   destructive?: boolean;
   beforeLabel?: string;
@@ -98,6 +100,12 @@ export function ConfirmChangeDialog({ request, subdomain, onClose }: { request: 
           <p role="alert" className="flex gap-2 rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">
             <LuTriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" /> {request.warning}
           </p>
+        )}
+        {(request.summary?.before || request.summary?.after) && (
+          <dl className="grid gap-2 text-sm md:grid-cols-2">
+            <div className="rounded-lg bg-surface-2 p-3"><dt className="text-xs font-semibold text-muted">{request.beforeLabel ?? "Antes"}</dt><dd>{request.summary.before || "—"}</dd></div>
+            <div className="rounded-lg bg-surface-2 p-3"><dt className="text-xs font-semibold text-muted">{request.afterLabel ?? "Depois"}</dt><dd>{request.summary.after || "—"}</dd></div>
+          </dl>
         )}
         <DiffView before={request.before} after={request.after} beforeLabel={request.beforeLabel} afterLabel={request.afterLabel} />
         {request.destructive && (

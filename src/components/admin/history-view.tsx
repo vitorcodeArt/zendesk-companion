@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RESOURCES } from "@/lib/admin/resources";
+import { describeRule } from "@/lib/admin/rules/describe";
 import type { UndoPlan } from "@/lib/admin/undo";
 import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
@@ -155,6 +156,10 @@ export function HistoryView() {
                   <div className="mt-3 space-y-2">
                     {c.error && <p className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{c.error}</p>}
                     {!c.undo.possible && c.status === "SUCCESS" && <p className="text-xs text-muted">{c.undo.reason}</p>}
+                    {[["Antes", c.before], ["Depois", c.after]].map(([label, v]) => {
+                      const text = v && typeof v === "object" ? describeRule(v as Record<string, unknown>, c.resource) : "";
+                      return text ? <p key={String(label)} className="text-sm"><b>{String(label)}:</b> {text}</p> : null;
+                    })}
                     <DiffView before={c.before} after={c.after} />
                   </div>
                 )}
