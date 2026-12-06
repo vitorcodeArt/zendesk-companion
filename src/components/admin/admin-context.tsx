@@ -1,0 +1,14 @@
+"use client";
+
+import { createContext, useContext } from "react";
+
+export type AdminInstance = { connectionId: string; subdomain: string; readOnly: boolean };
+
+const Ctx = createContext<AdminInstance | null>(null);
+export const AdminProvider = Ctx.Provider;
+
+export function useAdmin(): AdminInstance {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useAdmin precisa do AdminProvider");
+  return v;
+}

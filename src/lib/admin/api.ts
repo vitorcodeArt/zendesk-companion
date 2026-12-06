@@ -1,10 +1,11 @@
+import { writablePayload } from "./payload";
 import type { ZendeskConnection } from "@/generated/prisma/client";
 import { zendeskFetch, zendeskJson } from "@/lib/zendesk/client";
 import { AdminHttpError } from "./errors";
-import { READONLY_KEYS, resourcePath, type ResourceDef } from "./resources";
+import { resourcePath, type ResourceDef } from "./resources";
 
 // Cliente do motor genérico: reaproveita zendeskFetch (retry em 429 com Retry-After, refresh OAuth,
-// bloqueio de host externo). Em português do código: é o equivalente do "zdFetch" da especificação.
+// bloqueio de host externo); é o equivalente do "zdFetch" da especificação.
 
 export const MAX_LIST_PAGES = 5; // até ~500 itens por recurso
 
@@ -38,11 +39,7 @@ export async function showItem(conn: ZendeskConnection, def: ResourceDef, id: st
   return item;
 }
 
-/** Remove campos somente leitura antes de reenviar um objeto à Zendesk. */
-export function writablePayload(item: Json, extraOmit: string[] = []): Json {
-  const omit = new Set([...READONLY_KEYS, ...extraOmit]);
-  return Object.fromEntries(Object.entries(item).filter(([k]) => !omit.has(k)));
-}
+export { writablePayload };
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
   method,
