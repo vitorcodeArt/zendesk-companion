@@ -15,7 +15,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/admin/[conn
     return adminJson({
       proposals: [...pending, ...decided].map((p) => ({
         id: p.id, resource: p.resource, resourceLabel: getResource(p.resource)?.label ?? p.resource, resourceId: p.resourceId,
-        action: p.action, before: p.before, after: p.after, reason: p.reason, status: p.status, error: p.error, createdAt: p.createdAt.toISOString(),
+        action: p.action, before: p.before, after: p.after, reason: p.reason, ticketId: p.ticketId, status: p.status, error: p.error, createdAt: p.createdAt.toISOString(),
       })),
     });
   } catch (err) {

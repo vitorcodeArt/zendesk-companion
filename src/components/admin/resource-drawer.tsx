@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { FormField, ResourceDef } from "@/lib/admin/resources";
 import { stableStringify } from "@/lib/admin/diff";
+import { canAskClaude } from "@/lib/admin/ask";
+import { AskClaude } from "./ask-claude";
 import { cn } from "@/lib/utils";
 import { Drawer } from "./overlay";
 import { ResourceEditor, blockingErrors, hasWideEditor } from "./resource-editor";
@@ -103,6 +105,12 @@ export function ResourceDrawer({
             </button>
           ))}
         </div>
+
+        {mode === "edit" && canAskClaude(def.key) && (
+          <div className="flex justify-end">
+            <AskClaude resource={def.key} id={String(initial[def.idKey])} name={title} />
+          </div>
+        )}
 
         {tab === "form" ? (
           <div role="tabpanel" id="panel-form" aria-labelledby="tab-form" className="space-y-4">

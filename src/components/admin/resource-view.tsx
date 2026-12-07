@@ -23,6 +23,8 @@ import { control } from "./controls";
 import { Modal } from "./overlay";
 import { TagTool, UserImport } from "./people-tools";
 import { CopyButton } from "./account-editors";
+import { AskClaude } from "./ask-claude";
+import { canAskClaude } from "@/lib/admin/ask";
 import { placeholderOf } from "@/lib/admin/dynamic-content";
 import { ReorderList } from "./reorder-list";
 import { ResourceDrawer } from "./resource-drawer";
@@ -322,6 +324,7 @@ export function ResourceView({ resource }: { resource: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="flex-1 text-xl font-bold">{def.label}</h1>
+        {canAskClaude(resource) && <AskClaude resource={resource} name={def.label} />}
         <Button variant="ghost" size="sm" aria-label="Atualizar lista" disabled={list.isFetching} onClick={() => list.refetch()}>
           <LuRefreshCw aria-hidden className={cn("size-4", list.isFetching && "animate-spin")} />
         </Button>
