@@ -38,7 +38,9 @@ export function ConnectStep({ oauthEnabled, initialError }: { oauthEnabled: bool
       const r = await connectWithApiToken({ subdomain, email, token }, { replaceOAuth });
       if (r.ok) {
         setToken("");
-        router.refresh(); // /connect passa a mostrar o passo 2
+        // já conectada antes: não há passo 2, vai direto para o painel dela
+        if (r.existingId) router.push(`/?c=${encodeURIComponent(r.existingId)}`);
+        else router.refresh(); // /connect passa a mostrar o passo 2
       } else {
         setNeedsReplace(Boolean(r.needsConfirmation));
         setError(r.error);

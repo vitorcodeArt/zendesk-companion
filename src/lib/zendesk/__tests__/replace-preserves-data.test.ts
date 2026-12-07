@@ -22,7 +22,7 @@ describe.skipIf(!isLocalDb)("substituir OAuth por API token", () => {
     const r = await upsertApiTokenConnection({
       userId: user.id, subdomain: "acme", email: "a@b.com", token: "t", profile, replaceOAuth: true,
     });
-    expect(r).toEqual({ status: "saved", connectionId: oauth.id });
+    expect(r).toEqual({ status: "saved", connectionId: oauth.id, confirmed: false });
 
     const conn = await prisma.zendeskConnection.findUniqueOrThrow({
       where: { id: oauth.id },

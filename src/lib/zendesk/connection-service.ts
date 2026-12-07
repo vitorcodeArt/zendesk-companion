@@ -44,7 +44,9 @@ export async function verifyApiToken(
   return user;
 }
 
-export type UpsertResult = { status: "saved"; connectionId: string } | { status: "needs-confirmation" };
+export type UpsertResult =
+  /** `confirmed`: a conexão já existia e passou pelo "É você?" antes. */
+  { status: "saved"; connectionId: string; confirmed: boolean } | { status: "needs-confirmation" };
 
 /**
  * Cria ou atualiza a conexão (userId, subdomain). A linha é atualizada no lugar,
@@ -89,7 +91,7 @@ export async function upsertApiTokenConnection(args: {
     create: { userId, subdomain, ...data },
     update: data,
   });
-  return { status: "saved", connectionId: conn.id };
+  return { status: "saved", connectionId: conn.id, confirmed: Boolean(conn.confirmedAt) };
 }
 
 export async function upsertOAuthConnection(args: {

@@ -14,7 +14,8 @@ import {
 import { logError } from "./sanitize";
 
 export type ConnectResult =
-  | { ok: true }
+  /** `existingId`: instância que já estava conectada (não há passo "É você?" pela frente). */
+  | { ok: true; existingId?: string }
   | { ok: false; error: string; needsConfirmation?: boolean };
 
 export async function connectWithApiToken(
@@ -27,6 +28,7 @@ export async function connectWithApiToken(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   const { subdomain, email, token } = parsed.data;
+  let existingId: string | undefined;
   try {
     const profile = await verifyApiToken(subdomain, email, token);
     const result = await upsertApiTokenConnection({
@@ -40,6 +42,7 @@ export async function connectWithApiToken(
         error: "Já existe uma conexão OAuth para essa instância. Deseja substituí-la?",
       };
     }
+    if (result.confirmed) existingId = result.connectionId;
   } catch (err) {
     if (err instanceof InvalidCredentialsError) return { ok: false, error: err.message };
     logError("connectWithApiToken", err, [token]);
@@ -47,7 +50,7 @@ export async function connectWithApiToken(
   }
   revalidatePath("/settings");
   revalidatePath("/dashboard");
-  return { ok: true };
+  return { ok: true, existingId };
 }
 
 /** Apaga apenas a credencial/conexão local; não revoga o token na Zendesk. */
