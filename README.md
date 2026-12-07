@@ -147,6 +147,11 @@ conector precisa reconectar para obtê-los. As tools só aparecem para tokens co
 3. **Aplicar** abre a mesma confirmação das edições manuais (exclusões exigem o subdomínio) e grava no Histórico,
    de onde pode ser desfeita. Se o item mudou depois da proposta, a aplicação é recusada. **Rejeitar** só arquiva.
 
+**Sem o conector:** na área admin, o botão **Pedir ao Claude** (na lista e dentro de cada item, exceto Usuários)
+monta um texto com o seu pedido, o item, a regra em português, os nomes de grupos e campos e, se você informar, o
+contexto de um **ticket relacionado**. Copie para o claude.ai e cole a resposta de volta: o bloco JSON vira a mesma
+proposta, com o link do ticket. Segredos são mascarados e membros de grupos e organizações não entram no texto.
+
 Há um limite de 50 propostas pendentes por instância. Os dados lidos (inclusive de usuários, em `admin_list` e
 `admin_get`) vão para a conversa no Claude: só marque o acesso se isso for aceitável para a instância.
 
