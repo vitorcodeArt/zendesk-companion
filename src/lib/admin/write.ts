@@ -9,6 +9,7 @@ import { planUndo, type UndoPlan } from "./undo";
 import type { ReportLine } from "./composite";
 import { createUsers, updateTicketTags } from "./bulk";
 import type { ImportUser } from "./user-import";
+import { sendWebhookTest } from "./webhooks";
 
 type Json = Record<string, unknown>;
 export type WriteCtx = { conn: ZendeskConnection; userId: string };
@@ -214,5 +215,18 @@ export async function importUsers(ctx: WriteCtx, users: ImportUser[]): Promise<I
       error: failed ? `${failed} usuário(s) não foram criados.` : undefined,
       result,
     };
+  });
+}
+
+// --- Webhooks ------------------------------------------------------------------
+
+export type WebhookTest = { status: number | null; body: string };
+
+/** Dispara uma chamada de teste ao endpoint do webhook (efeito externo: confirmada e registrada). */
+export async function testWebhook(ctx: WriteCtx, id: string, payload: string): Promise<WebhookTest> {
+  const def = readyResource("webhooks");
+  return tracked(ctx, def, "TEST", id, async () => null, async () => {
+    const result = await sendWebhookTest(ctx.conn, id, payload);
+    return { after: { status: result.status }, result };
   });
 }

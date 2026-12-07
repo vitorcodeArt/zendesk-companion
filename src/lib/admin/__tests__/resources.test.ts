@@ -43,10 +43,8 @@ describe("registro de recursos", () => {
       expect([e.create, e.update, e.delete, e.reorder, e.bulkUpdate, e.bulkDelete].filter(Boolean), r.key).toEqual([]);
     }
   });
-  it("abas não implementadas ficam como 'soon' e inertes", () => {
-    const soon = RESOURCES.filter((r) => r.status === "soon").map((r) => r.key).sort();
-    expect(soon).toEqual(["dynamic-content"]);
-    expect(RESOURCES.filter((r) => r.status === "soon").every((r) => r.readOnly && r.endpoints.list === "")).toBe(true);
+  it("não sobrou aba 'em breve'", () => {
+    expect(RESOURCES.filter((r) => r.status === "soon")).toEqual([]);
   });
   it("recursos com reorder da especificação", () => {
     for (const k of ["triggers", "automations", "macros", "views", "slas", "group-slas", "ticket-forms", "user-fields", "organization-fields"]) {

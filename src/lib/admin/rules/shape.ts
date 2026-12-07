@@ -41,6 +41,15 @@ export function toWriteShape(resource: string, item: Json): Json {
     }
     return out;
   }
+  if (resource === "dynamic-content") {
+    const out: Json = { ...item };
+    delete out.placeholder;
+    delete out.outdated;
+    if (Array.isArray(out.variants)) {
+      out.variants = (out.variants as Json[]).map((v) => Object.fromEntries(Object.entries(v).filter(([k]) => !["url", "outdated", "created_at", "updated_at"].includes(k))));
+    }
+    return out;
+  }
   if (!RULES.has(resource)) return item;
   const out: Json = { ...item };
   delete out.default;

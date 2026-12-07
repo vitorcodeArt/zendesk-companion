@@ -5,6 +5,7 @@ import { AdminHttpError } from "./errors";
 import { toWriteShape } from "./rules/shape";
 import { COMPOSITES } from "./composite";
 import { isFieldResource } from "./fields";
+import { maskItem, unmaskPayload } from "./mask";
 
 /** Chave (temporária) com o resultado por item das associações. */
 export const REPORT = "membership_report";
@@ -19,11 +20,11 @@ export const MAX_LIST_PAGES = 5; // até ~500 itens por recurso
 type Json = Record<string, unknown>;
 
 /** Lista até MAX_LIST_PAGES páginas (offset via next_page, ou cursor via links.next). */
-export async function listAll(conn: ZendeskConnection, def: ResourceDef): Promise<{ items: Json[]; truncated: boolean }> {
+export async function listAll(conn: ZendeskConnection, def: ResourceDef, maxPages = MAX_LIST_PAGES): Promise<{ items: Json[]; truncated: boolean }> {
   const items: Json[] = [];
   let next: string | null = def.endpoints.list;
   let pages = 0;
-  while (next && pages < MAX_LIST_PAGES) {
+  while (next && pages < maxPages) {
     let body: Json;
     try {
       body = await zendeskJson<Json>(conn, next);
@@ -32,7 +33,7 @@ export async function listAll(conn: ZendeskConnection, def: ResourceDef): Promis
       if (pages > 0 || !unsupported || !def.listFallback) throw err;
       body = await zendeskJson<Json>(conn, def.listFallback);
     }
-    items.push(...((body[def.collection] as Json[] | undefined) ?? []));
+    items.push(...((body[def.collection] as Json[] | undefined) ?? []).map((i) => maskItem(def.key, i)));
     pages++;
     if (def.paginate === "cursor") {
       const meta = body.meta as { has_more?: boolean } | undefined;
@@ -51,7 +52,7 @@ export async function showItem(conn: ZendeskConnection, def: ResourceDef, id: st
   const item = body[def.singular] as Json | undefined;
   if (!item) throw new AdminHttpError(502, "Resposta inesperada da Zendesk.");
   const composite = COMPOSITES[def.key];
-  return composite ? { ...item, ...(await composite.read(conn, def, id, item)) } : item;
+  return composite ? { ...item, ...(await composite.read(conn, def, id, item)) } : maskItem(def.key, item);
 }
 
 export { writablePayload };
@@ -63,10 +64,12 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
 });
 
 /** Corpo do recurso: sem as partes que têm endpoints próprios. */
-function body(def: ResourceDef, payload: Json): Json {
-  const parts = COMPOSITES[def.key]?.parts;
+function body(def: ResourceDef, payload: Json, creating = false): Json {
+  const composite = COMPOSITES[def.key];
+  const parts = creating && composite?.createWithParts ? undefined : composite?.parts;
   const own = parts ? Object.fromEntries(Object.entries(payload).filter(([k]) => !parts.includes(k))) : payload;
-  return toWriteShape(def.key, own);
+  const shaped = toWriteShape(def.key, own);
+  return def.key === "webhooks" ? unmaskPayload(shaped) : shaped;
 }
 
 /** Opções que já não existem (ex.: ao desfazer uma remoção) vão sem o id antigo, para serem recriadas. */
@@ -92,9 +95,9 @@ async function finish(conn: ZendeskConnection, def: ResourceDef, id: string, pay
 
 export async function createItem(conn: ZendeskConnection, def: ResourceDef, payload: Json): Promise<Json> {
   if (!def.endpoints.create) throw new AdminHttpError(405, "Este recurso não permite criar itens.");
-  const res = await zendeskJson<Json>(conn, def.endpoints.create, jsonInit("POST", { [def.singular]: body(def, payload) }));
+  const res = await zendeskJson<Json>(conn, def.endpoints.create, jsonInit("POST", { [def.singular]: body(def, payload, true) }));
   const created = (res[def.singular] as Json) ?? res;
-  return COMPOSITES[def.key] ? finish(conn, def, String(created[def.idKey]), payload) : created;
+  return COMPOSITES[def.key] ? finish(conn, def, String(created[def.idKey]), payload) : maskItem(def.key, created);
 }
 
 export async function updateItem(conn: ZendeskConnection, def: ResourceDef, id: string, payload: Json): Promise<Json> {
@@ -103,10 +106,18 @@ export async function updateItem(conn: ZendeskConnection, def: ResourceDef, id: 
   let updated: Json = {};
   // só as associações mudaram: não há o que gravar no próprio item
   if (Object.keys(own).length) {
-    const res = await zendeskJson<Json>(conn, resourcePath(def, def.endpoints.update, id), jsonInit(def.updateMethod ?? "PUT", { [def.singular]: own }));
-    updated = (res[def.singular] as Json) ?? res;
+    const url = resourcePath(def, def.endpoints.update, id);
+    const init = jsonInit(def.updateMethod ?? "PUT", { [def.singular]: own });
+    if (def.key === "webhooks") {
+      // responde 204, sem corpo: relê o item
+      await zendeskFetch(conn, url, init);
+      updated = await showItem(conn, def, id);
+    } else {
+      const res = await zendeskJson<Json>(conn, url, init);
+      updated = (res[def.singular] as Json) ?? res;
+    }
   }
-  return COMPOSITES[def.key] ? finish(conn, def, id, payload) : updated;
+  return COMPOSITES[def.key] ? finish(conn, def, id, payload) : maskItem(def.key, updated);
 }
 
 export async function deleteItem(conn: ZendeskConnection, def: ResourceDef, id: string): Promise<void> {

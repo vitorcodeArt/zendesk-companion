@@ -77,7 +77,7 @@ describe("gravação do AdminChange", () => {
   it("recurso somente leitura ou 'em breve' não aceita escrita", async () => {
     await expect(createResource(ctx, "tags", {})).rejects.toMatchObject({ status: 405 });
     await expect(updateResource(ctx, "audit", "1", {})).rejects.toMatchObject({ status: 405 });
-    await expect(createResource(ctx, "dynamic-content", {})).rejects.toMatchObject({ status: 404 });
+    await expect(createResource(ctx, "nao-existe", {})).rejects.toMatchObject({ status: 404 });
     expect(m.create).not.toHaveBeenCalled();
   });
 });

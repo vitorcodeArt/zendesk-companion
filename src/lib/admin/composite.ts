@@ -145,11 +145,47 @@ async function applyUserSide(conn: ZendeskConnection, side: Side, userId: string
   return report;
 }
 
+// --- Conteúdo dinâmico (variantes por idioma) -----------------------------------
+
+const variantsPath = (def: ResourceDef, id: string) => `${resourcePath(def, def.endpoints.show, id)}/variants`;
+const variantFields = (v: Json) => ({ locale_id: v.locale_id, content: v.content, default: v.default === true, active: v.active !== false });
+const readVariants = async (conn: ZendeskConnection, def: ResourceDef, id: string) =>
+  (await pages(conn, `${variantsPath(def, id)}?per_page=100`, "variants")).items;
+
+async function applyVariants(conn: ZendeskConnection, def: ResourceDef, id: string, wanted: Json[]): Promise<ReportLine[]> {
+  const current = await readVariants(conn, def, id);
+  const base = variantsPath(def, id);
+  const report: ReportLine[] = [];
+  // pelo id; sem id (ou com um que já não existe), pelo idioma
+  const match = (w: Json) => current.find((c) => c.id === w.id) ?? current.find((c) => c.locale_id === w.locale_id);
+  const kept = new Set<unknown>();
+  // a nova padrão vai primeiro: a Zendesk não deixa desmarcar nem desativar a padrão atual
+  for (const w of [...wanted].sort((a, b) => Number(b.default === true) - Number(a.default === true))) {
+    const old = match(w);
+    const label = `Idioma ${w.locale_id}`;
+    if (!old) await attempt(report, `Criar: ${label}`, () => zendeskJson(conn, base, json("POST", { variant: variantFields(w) })));
+    else {
+      kept.add(old.id);
+      const next = variantFields(w);
+      if (JSON.stringify(variantFields(old)) === JSON.stringify(next)) continue;
+      // `default: false` na antiga padrão é recusado; a troca já foi feita pela nova
+      const body = old.default === true && !next.default ? { locale_id: next.locale_id, content: next.content, active: next.active } : next;
+      await attempt(report, `Atualizar: ${label}`, () => zendeskJson(conn, `${base}/${old.id}`, json("PUT", { variant: body })));
+    }
+  }
+  for (const c of current) {
+    if (!kept.has(c.id)) await attempt(report, `Excluir: idioma ${c.locale_id}`, () => zendeskFetch(conn, `${base}/${c.id}`, { method: "DELETE" }));
+  }
+  return report;
+}
+
 // --- Registro -------------------------------------------------------------------
 
 type Composite = {
   /** Chaves que não vão no corpo do recurso. */
   parts: string[];
+  /** Na criação as partes vão junto no corpo (a Zendesk exige). */
+  createWithParts?: boolean;
   read: (conn: ZendeskConnection, def: ResourceDef, id: string, item: Json) => Promise<Json>;
   apply: (conn: ZendeskConnection, def: ResourceDef, id: string, payload: Json) => Promise<ReportLine[]>;
 };
@@ -168,6 +204,14 @@ export const COMPOSITES: Record<string, Composite> = {
       await applySchedule(conn, def, id, p);
       return [];
     },
+  },
+  "dynamic-content": {
+    parts: ["variants", "default_locale_id"],
+    createWithParts: true,
+    read: async (conn, def, id) => ({
+      variants: (await readVariants(conn, def, id)).map((v) => ({ id: v.id, ...variantFields(v) })).sort((a, b) => Number(a.locale_id) - Number(b.locale_id)),
+    }),
+    apply: async (conn, def, id, p) => (Array.isArray(p.variants) ? applyVariants(conn, def, id, p.variants as Json[]) : []),
   },
   groups: container(GROUP),
   organizations: container(ORG),

@@ -131,12 +131,6 @@ const ruleLike = (
   ...extra,
 });
 
-const soon = (key: string, label: string, group: GroupKey): ResourceDef => ({
-  ...base,
-  key, label, group, status: "soon", singular: key, collection: key,
-  endpoints: { list: "" }, columns: [], searchKeys: [], adminCenterPath: "/admin", readOnly: true, canClone: false,
-});
-
 export const RESOURCES: ResourceDef[] = [
   // --- Regras ---
   ruleLike("triggers", "Gatilhos", "trigger", "triggers", {
@@ -455,15 +449,17 @@ export const RESOURCES: ResourceDef[] = [
     endpoints: {
       list: "/api/v2/brands",
       show: "/api/v2/brands/{id}",
-      create: "/api/v2/brands",
       update: "/api/v2/brands/{id}",
-      delete: "/api/v2/brands/{id}",
     },
     columns: [idCol, { key: "name", label: "Nome" }, { key: "subdomain", label: "Subdomínio" }, activeCol, { key: "default", label: "Padrão", kind: "bool" }],
     searchKeys: ["name", "subdomain"],
     filters: [activeFilter],
-    form: [nameField, activeField],
-    template: { name: "Nova marca", subdomain: "novamarca" },
+    form: [
+      nameField,
+      { key: "subdomain", label: "Subdomínio do Help Center", type: "text", required: true, help: "Mudar o subdomínio muda os endereços do Help Center e os links já publicados." },
+      { key: "signature_template", label: "Assinatura", type: "textarea" },
+      activeField,
+    ],
     canClone: false,
     adminCenterPath: "/admin/account/brand_management/brands",
   },
@@ -477,18 +473,43 @@ export const RESOURCES: ResourceDef[] = [
       update: "/api/v2/recipient_addresses/{id}",
       delete: "/api/v2/recipient_addresses/{id}",
     },
-    columns: [idCol, { key: "email", label: "E-mail" }, { key: "name", label: "Nome" }, { key: "default", label: "Padrão", kind: "bool" }, { key: "brand_id", label: "Marca", kind: "id" }],
+    columns: [
+      idCol, { key: "email", label: "E-mail" }, { key: "name", label: "Nome" }, { key: "default", label: "Padrão", kind: "bool" },
+      { key: "forwarding_status", label: "Encaminhamento" }, { key: "spf_status", label: "SPF" }, { key: "domain_verification_status", label: "Domínio" },
+    ],
     searchKeys: ["email", "name"],
-    form: [{ key: "email", label: "E-mail", type: "text", required: true }, { key: "name", label: "Nome", type: "text" }],
-    template: { email: "suporte@example.com", name: "Suporte" },
+    form: [
+      { key: "email", label: "E-mail", type: "text", required: true, createOnly: true },
+      { key: "name", label: "Nome", type: "text" },
+      { key: "default", label: "Endereço padrão", type: "boolean" },
+    ],
+    template: { email: "", name: "Suporte" },
     canClone: false,
     adminCenterPath: "/admin/channels/talk_and_email/email",
+    hint: "O e-mail não muda depois de criado. Endereços externos só funcionam depois de verificados no Admin Center.",
   },
-  soon("dynamic-content", "Conteúdo dinâmico", "account"),
+  {
+    ...base,
+    key: "dynamic-content", label: "Conteúdo dinâmico", group: "account", singular: "item", collection: "items", titleKey: "name",
+    endpoints: {
+      list: "/api/v2/dynamic_content/items?per_page=100",
+      show: "/api/v2/dynamic_content/items/{id}",
+      create: "/api/v2/dynamic_content/items",
+      update: "/api/v2/dynamic_content/items/{id}",
+      delete: "/api/v2/dynamic_content/items/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "placeholder", label: "Placeholder" }, { key: "outdated", label: "Desatualizado", kind: "bool" }, updatedCol],
+    searchKeys: ["name", "placeholder"],
+    form: [nameField],
+    template: { name: "", variants: [] },
+    adminCenterPath: "/admin/workspaces/agent-workspace/dynamic_content",
+    hint: "Renomear um item não muda o placeholder já usado nas regras.",
+  },
   {
     ...base,
     key: "webhooks", label: "Webhooks", group: "account", singular: "webhook", collection: "webhooks", titleKey: "name", paginate: "cursor",
     active: { key: "status", on: "active", off: "inactive" },
+    updateMethod: "PATCH",
     endpoints: {
       list: "/api/v2/webhooks?page[size]=100",
       show: "/api/v2/webhooks/{id}",
@@ -503,7 +524,7 @@ export const RESOURCES: ResourceDef[] = [
     template: { name: "Novo webhook", endpoint: "https://example.com/hook", http_method: "POST", request_format: "json", status: "inactive" },
     canClone: false,
     adminCenterPath: "/admin/apps-integrations/webhooks/webhooks",
-    hint: "Credenciais de autenticação do webhook nunca são exibidas nem guardadas no histórico.",
+    hint: "Credenciais, cabeçalhos e segredos aparecem como [redacted] e nunca são guardados no histórico.",
   },
   {
     ...base,
@@ -526,4 +547,4 @@ export const resourcePath = (def: ResourceDef, template: string | undefined, id?
   (template ?? "").replace("{id}", encodeURIComponent(id ?? ""));
 
 /** Campos que nunca devem ser reenviados numa escrita (somente leitura na Zendesk). */
-export const READONLY_KEYS = ["id", "url", "role_type", "team_member_count", "created_at", "updated_at", "default_count", "usage_1h", "usage_24h", "usage_7d", "usage_30d"];
+export const READONLY_KEYS = ["placeholder", "outdated", "forwarding_status", "spf_status", "cname_status", "dns_results", "domain_verification_status", "domain_verification_code", "help_center_state", "created_by", "updated_by", "id", "url", "role_type", "team_member_count", "created_at", "updated_at", "default_count", "usage_1h", "usage_24h", "usage_7d", "usage_30d"];

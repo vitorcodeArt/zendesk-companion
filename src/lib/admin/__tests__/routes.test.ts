@@ -70,8 +70,7 @@ describe("gate nas rotas", () => {
     expect(await res.json()).toMatchObject({ items: [{ id: 1 }], truncated: false });
     expect(m.require).toHaveBeenCalledWith("u1", "c1", {});
   });
-  it("recurso 'em breve' ou inexistente → 404", async () => {
-    expect((await GET(req(), ctx("dynamic-content"))).status).toBe(404);
+  it("recurso inexistente → 404", async () => {
     expect((await GET(req(), ctx("nao-existe"))).status).toBe(404);
   });
 });

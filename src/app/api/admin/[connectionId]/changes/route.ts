@@ -8,7 +8,7 @@ import { planUndo } from "@/lib/admin/undo";
 
 const query = z.object({
   resource: z.string().max(50).optional(),
-  action: z.enum(["CREATE", "UPDATE", "DELETE", "REORDER", "BULK"]).optional(),
+  action: z.enum(["CREATE", "UPDATE", "DELETE", "REORDER", "BULK", "TEST"]).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),

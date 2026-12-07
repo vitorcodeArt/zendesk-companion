@@ -7,7 +7,7 @@ type Json = Record<string, unknown>;
 export type ChangeLike = {
   resource: string;
   resourceId: string | null;
-  action: "CREATE" | "UPDATE" | "DELETE" | "REORDER" | "BULK";
+  action: "CREATE" | "UPDATE" | "DELETE" | "REORDER" | "BULK" | "TEST";
   before: unknown;
   after: unknown;
   status: "SUCCESS" | "FAILED";
@@ -63,6 +63,8 @@ export function planUndo(c: ChangeLike): UndoPlan {
       if (!def.endpoints.reorder) return no("Este recurso não permite reordenar.");
       return { ok: true, kind: "reorder", ids };
     }
+    case "TEST":
+      return no("Um teste de webhook não muda nada para desfazer.");
     default:
       return no("Operações em lote não podem ser desfeitas automaticamente.");
   }

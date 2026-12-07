@@ -25,10 +25,18 @@ enum AdminAction {
   DELETE
   REORDER
   BULK
+  TEST
 }
 
 enum AdminChangeStatus {
   SUCCESS
+  FAILED
+}
+
+enum ProposalStatus {
+  PENDING
+  APPLIED
+  REJECTED
   FAILED
 }
 
@@ -52,6 +60,8 @@ model User {
   mcpAuthCodes  McpAuthCode[]
   mcpTokens     McpToken[]
   adminChanges  AdminChange[]
+  snapshots     AdminSnapshot[]
+  proposals     AdminProposal[]
 }
 
 model UserSettings {
@@ -142,6 +152,8 @@ model ZendeskConnection {
   notes        TicketNote[]
   drafts       TicketDraft[]
   adminChanges AdminChange[]
+  snapshots    AdminSnapshot[]
+  proposals    AdminProposal[]
 
   @@unique([userId, subdomain])
 }
@@ -265,4 +277,42 @@ model AdminChange {
 
   @@index([connectionId, createdAt])
   @@index([userId, createdAt])
+}
+
+// Backup da configuração da instância (sem usuários e sem segredos).
+model AdminSnapshot {
+  id           String            @id @default(cuid())
+  connectionId String
+  connection   ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data         Json
+  // { recurso: quantidade } e avisos, para listar sem carregar `data`
+  summary      Json
+  createdAt    DateTime          @default(now())
+
+  @@index([connectionId, createdAt])
+}
+
+// Mudança proposta pelo Claude via MCP. Só vira escrita na Zendesk quando o usuário clica em "Aplicar".
+model AdminProposal {
+  id           String            @id @default(cuid())
+  connectionId String
+  connection   ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource     String
+  resourceId   String?
+  action       AdminAction
+  before       Json?
+  after        Json?
+  // o que será enviado ao aplicar
+  payload      Json?
+  reason       String
+  status       ProposalStatus    @default(PENDING)
+  error        String?
+  createdAt    DateTime          @default(now())
+  decidedAt    DateTime?
+
+  @@index([connectionId, status, createdAt])
 }
