@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { setWorkConnection } from "@/lib/links/actions";
 import { disconnectConnection, setAdminReadOnly } from "@/lib/zendesk/actions";
 
 export type ConnectionView = {
@@ -20,9 +21,11 @@ export type ConnectionView = {
 
 export function ConnectionList({
   connections,
+  workConnectionId,
   onUpdateToken,
 }: {
   connections: ConnectionView[];
+  workConnectionId: string | null;
   onUpdateToken?: (c: ConnectionView) => void;
 }) {
   const [pending, start] = useTransition();
@@ -41,6 +44,7 @@ export function ConnectionList({
             <Badge tone="neutral">{c.authType === "OAUTH" ? "OAuth" : "API token"}</Badge>
             <Badge tone={c.needsReconnect ? "danger" : "success"}>{c.needsReconnect ? "precisa reconectar" : "ativo"}</Badge>
             {c.isAdminConnection && <Badge tone="info">Administração</Badge>}
+            {c.id === workConnectionId && <Badge tone="info">Instância de trabalho</Badge>}
             {c.ownOAuthClient && <Badge tone="neutral">OAuth client próprio</Badge>}
             <span className="text-xs text-muted">{c.zendeskEmail} · {c.zendeskRole}</span>
           </div>
@@ -59,7 +63,17 @@ export function ConnectionList({
               </label>
             </div>
           )}
-          <div className="flex gap-2">
+          {connections.length > 1 && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text">
+              <input
+                type="checkbox" checked={c.id === workConnectionId} disabled={pending}
+                onChange={(e) => start(async () => { await setWorkConnection(e.target.checked ? c.id : null); })}
+                className="size-5 accent-[#4C5FD5]"
+              />
+              É a minha instância de trabalho (onde atendo os clientes)
+            </label>
+          )}
+          <div className="flex flex-wrap gap-2">
             {c.authType === "API_TOKEN" ? (
               <Button size="sm" variant="outline" onClick={() => onUpdateToken?.(c)}>Atualizar token</Button>
             ) : (

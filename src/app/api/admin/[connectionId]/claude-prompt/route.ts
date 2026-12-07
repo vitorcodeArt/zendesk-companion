@@ -8,6 +8,7 @@ const body = z.object({
   id: idParam.optional(),
   request: z.string().trim().min(3, "descreva o que você quer").max(4000),
   ticketId: z.string().regex(/^\d{1,12}$/).optional(),
+  ticketInstance: z.string().regex(/^[a-z0-9-]{1,63}$/i).optional(),
 });
 
 /** Monta o prompt para o claude.ai. Só lê a Zendesk. */

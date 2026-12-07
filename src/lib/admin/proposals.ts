@@ -37,7 +37,7 @@ const json = (v: unknown) => (v === null || v === undefined ? Prisma.JsonNull : 
 export async function createProposal(
   conn: ZendeskConnection,
   userId: string,
-  input: { resource: string; action: ProposalAction; id?: string; payload?: Json; reason: string; ticketId?: string },
+  input: { resource: string; action: ProposalAction; id?: string; payload?: Json; reason: string; ticketId?: string; ticketSubdomain?: string },
 ) {
   const def = readyResource(input.resource);
   checkSupported(def, input.action);
@@ -69,7 +69,7 @@ export async function createProposal(
     data: {
       connectionId: conn.id, userId, resource: def.key, resourceId: input.id && input.action !== "create" ? input.id : null,
       action: input.action.toUpperCase() as "CREATE" | "UPDATE" | "DELETE",
-      before: json(before), after: json(after), payload: json(send), reason: input.reason, ticketId: input.ticketId ?? null,
+      before: json(before), after: json(after), payload: json(send), reason: input.reason, ticketId: input.ticketId ?? null, ticketSubdomain: input.ticketId ? (input.ticketSubdomain ?? conn.subdomain) : null,
     },
   });
 }

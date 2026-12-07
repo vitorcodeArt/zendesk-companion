@@ -15,7 +15,7 @@ import { adminFetch, type Item } from "./use-admin";
 
 type Proposal = {
   id: string; resource: string; resourceLabel: string; resourceId: string | null; action: "CREATE" | "UPDATE" | "DELETE";
-  before: Item | null; after: Item | null; reason: string; ticketId: string | null; status: "PENDING" | "APPLIED" | "REJECTED" | "FAILED"; error: string | null; createdAt: string;
+  before: Item | null; after: Item | null; reason: string; ticketId: string | null; ticketSubdomain: string | null; status: "PENDING" | "APPLIED" | "REJECTED" | "FAILED"; error: string | null; createdAt: string;
 };
 const STATUS = { PENDING: ["Pendente", "warning"], APPLIED: ["Aplicada", "success"], REJECTED: ["Rejeitada", "info"], FAILED: ["Falhou", "danger"] } as const;
 
@@ -103,7 +103,7 @@ export function ProposalsView() {
               <p className="text-sm break-words whitespace-pre-line">{p.reason}</p>
               {p.ticketId && (
                 <p className="text-sm">
-                  <a href={`https://${subdomain}.zendesk.com/agent/tickets/${p.ticketId}`} target="_blank" rel="noreferrer" className="font-semibold text-sel-ring underline">Ticket #{p.ticketId}</a>
+                  <a href={`https://${p.ticketSubdomain ?? subdomain}.zendesk.com/agent/tickets/${p.ticketId}`} target="_blank" rel="noreferrer" className="font-semibold text-sel-ring underline">Ticket #{p.ticketId}{p.ticketSubdomain && p.ticketSubdomain !== subdomain ? ` (${p.ticketSubdomain})` : ""}</a>
                 </p>
               )}
               {p.error && <p className="text-sm text-danger-fg">{p.error}</p>}

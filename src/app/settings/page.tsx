@@ -46,6 +46,7 @@ async function SettingsContent() {
       <SettingsCard title="Conexões" description="Instâncias da Zendesk, método de autenticação e status.">
         <SettingsClient
           connections={connections.map(({ oauthClientId, ...c }) => ({ ...c, ownOAuthClient: Boolean(oauthClientId) }))}
+          workConnectionId={settings?.workConnectionId ?? null}
           oauthEnabled={oauthConfigured()}
         />
       </SettingsCard>

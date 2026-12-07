@@ -87,6 +87,18 @@ acompanhadas, cache de tickets e notas são mantidos.
 - A área [Administração](#administração-admin) exige conexão de administração com
   `zendeskRole === "admin"`; para os demais o menu nem aparece.
 
+## Instância de trabalho e clientes
+
+Marque em **Configurações** (ou no painel do Claude) a instância onde você atende os clientes. Num ticket dela, a seção
+**Cliente** do painel liga a organização à instância Zendesk daquele cliente (o app sugere pelo nome; você confirma).
+Com o vínculo e a instância do cliente conectada como administração (papel admin), dá para buscar gatilhos,
+automações, macros, views, campos e formulários dela, **pedir uma mudança ao Claude com o ticket anexado** e acompanhar
+as propostas nascidas daquele ticket.
+
+A instância de trabalho não ganha permissão sobre as outras: toda leitura e escrita usa a credencial da própria
+instância do cliente, e mudanças continuam passando por proposta, aprovação e histórico. Ela também é a padrão do painel
+e do `list_my_tickets`.
+
 ## Conector MCP (Claude no claude.ai)
 
 O app é um servidor MCP remoto: o Claude lê seus tickets, registra notas privadas e **salva rascunhos de resposta**.

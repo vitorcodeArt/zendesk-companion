@@ -40,7 +40,7 @@ const fmt = (iso: string) =>
  * Compartilhado pelo prompt copiado para o claude.ai e pela tool `get_ticket_context` do MCP.
  * Inclui comentários internos (o usuário é agente).
  */
-export function buildTicketContext(d: TicketDetailResponse, now: number, rules: AdherenceRules): string {
+export function buildTicketContext(d: TicketDetailResponse, now: number, rules: AdherenceRules, clientInstance?: string | null): string {
   const t = d.ticket;
   const sla = pickSlaMetrics(d.slaMetrics);
   const slaLine = (label: string, m: Parameters<typeof slaCardState>[0]) => `- ${label}: ${slaCardText(slaCardState(m, now))}`;
@@ -52,6 +52,7 @@ export function buildTicketContext(d: TicketDetailResponse, now: number, rules: 
   const parts = [
     "=== TICKET ===",
     ...(instance ? [`Instância Zendesk: ${instance} (${instance}.zendesk.com)`] : []),
+    ...(clientInstance ? [`Instância do cliente (vinculada à organização dele): ${clientInstance} (${clientInstance}.zendesk.com)`] : []),
     `#${t.id} · ${t.subject}`,
     `Status: ${t.statusLabel} · Prioridade: ${priorityOf(t.priority).label}`,
     `Solicitante: ${t.requesterName}${t.organizationName ? ` (${t.organizationName})` : ""}`,
@@ -83,10 +84,12 @@ export function buildTicketContext(d: TicketDetailResponse, now: number, rules: 
 }
 
 /** Texto que o usuário cola no claude.ai: instrução + contexto. A resposta só vai ao cliente se ele aprovar o envio. */
-export function buildClaudePrompt(task: ClaudeTask, d: TicketDetailResponse, now: number, rules: AdherenceRules): string {
+export function buildClaudePrompt(
+  task: ClaudeTask, d: TicketDetailResponse, now: number, rules: AdherenceRules, clientInstance?: string | null,
+): string {
   const instance = instanceOf(d.ticket.url);
   const connector = instance
     ? `\n\nSe usar as ferramentas do Zendesk Companion para este caso, passe connection "${instance}" e ticketId "${d.ticket.id}".`
     : "";
-  return `${INSTRUCTIONS[task]}${connector}\n\n${buildTicketContext(d, now, rules)}`;
+  return `${INSTRUCTIONS[task]}${connector}\n\n${buildTicketContext(d, now, rules, clientInstance)}`;
 }

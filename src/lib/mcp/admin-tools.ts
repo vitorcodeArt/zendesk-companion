@@ -17,7 +17,7 @@ import { RESOURCES, getResource, type ResourceDef } from "@/lib/admin/resources"
 import { describeRule } from "@/lib/admin/rules/describe";
 import { toWriteShape } from "@/lib/admin/rules/shape";
 import { appUrl } from "./config";
-import { ToolError, requireScope, type ToolCtx, type ToolOutput } from "./tools";
+import { ToolError, requireScope, type ToolCtx, type ToolOutput, resolveTicketConnection } from "./tools";
 
 type Json = Record<string, unknown>;
 const KEYS = RESOURCES.filter((r) => r.status === "ready").map((r) => r.key) as [string, ...string[]];
@@ -39,6 +39,8 @@ export const adminSchemas = {
     payload: z.record(z.string(), z.unknown()).optional().describe("Em update, só os campos que mudam, no formato devolvido por admin_get (listas são substituídas por inteiro)."),
     reason: z.string().trim().min(5, "explique o motivo").max(1000),
     ticketId: z.string().trim().regex(/^\d{1,12}$/).optional().describe("Número do ticket que originou o pedido, se houver."),
+    ticketConnection: z.string().trim().min(1).max(100).optional()
+      .describe("Instância onde está o ticket (em geral a de trabalho, diferente de connection). Obrigatória com ticketId quando há várias."),
   },
 };
 
@@ -199,11 +201,12 @@ export async function adminAudit(ctx: ToolCtx, input: { connection: string; kind
 
 export async function adminProposeChange(
   ctx: ToolCtx,
-  input: { connection: string; resource: string; action: "create" | "update" | "delete"; id?: string; payload?: Json; reason: string; ticketId?: string },
+  input: { connection: string; resource: string; action: "create" | "update" | "delete"; id?: string; payload?: Json; reason: string; ticketId?: string; ticketConnection?: string },
 ): Promise<ToolOutput> {
   requireScope(ctx, "admin:propose");
+  const ticketSubdomain = input.ticketId ? (await resolveTicketConnection(ctx.userId, input.ticketConnection)).subdomain : undefined;
   return withAdmin(ctx, input.connection, async (conn) => {
-    const p = await createProposal(conn, ctx.userId, input);
+    const p = await createProposal(conn, ctx.userId, { ...input, ticketSubdomain });
     const url = `${appUrl()}/admin/${conn.id}/proposals`;
     return {
       text: `Proposta registrada para ${conn.subdomain}. **Nada foi alterado na Zendesk.** O usuário revisa o diff e decide em "Propostas do Claude": ${url}`,

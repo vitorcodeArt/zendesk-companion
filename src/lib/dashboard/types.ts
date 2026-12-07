@@ -16,6 +16,7 @@ export type NormalizedTicket = {
   priority: Priority;
   requesterName: string;
   requesterEmail: string | null;
+  organizationId: number | null;
   organizationName: string | null;
   description: string;
   tags: string[];

@@ -5,6 +5,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LuCheck, LuClipboardCopy, LuExternalLink, LuLoaderCircle, LuSparkles, LuX } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import { ClaudeDrafts } from "./claude-drafts";
+import { ClientSection } from "./client-section";
+import { useClientLink } from "./use-client-link";
 import { buildClaudePrompt, TASK_LABELS, type ClaudeTask } from "@/lib/claude/prompt";
 import type { AdherenceRules } from "@/lib/dashboard/derive";
 import type { NormalizedTicket, TicketDetailResponse } from "@/lib/dashboard/types";
@@ -79,6 +81,8 @@ export function ClaudePanel({
     setTexts((t) => ({ ...t, [k]: { ...(t[k] ?? { summary: "", draft: "" }), ...patch } }));
   const set = (patch: Partial<Texts>) => setFor(key, patch);
   const noteCount = detail?.notes.length ?? 0;
+  const client = useClientLink(connectionId, ticket).data;
+  const clientInstance = client?.instances.find((i) => i.id === client.link?.targetConnectionId)?.subdomain ?? null;
 
   const send = useMutation({
     // tudo vem das variáveis: trocar de ticket no meio do envio não afeta o resultado
@@ -100,7 +104,7 @@ export function ClaudePanel({
 
   async function copyFor(task: ClaudeTask) {
     if (!detail) return;
-    const ok = await copyText(buildClaudePrompt(task, detail, now, rules));
+    const ok = await copyText(buildClaudePrompt(task, detail, now, rules, clientInstance));
     setCopied(ok ? task : "failed");
   }
 
@@ -132,6 +136,8 @@ export function ClaudePanel({
               <span key={c} className={cn("rounded-md bg-chip px-2 py-0.5 text-text", i === 0 && "font-semibold")}>{c}</span>
             ))}
           </p>
+
+          {client && connectionId && <ClientSection key={ticket.key} ticket={ticket} connectionId={connectionId} data={client} />}
 
           {detail && connectionId && (
             <ClaudeDrafts drafts={detail.drafts ?? []} ticket={ticket} connectionId={connectionId} now={now} />

@@ -12,6 +12,11 @@ export function parseTicketRef(value: string): string | null {
   return m ? m[1] : null;
 }
 
+/** Subdomínio, quando o ticket foi informado pelo endereço. */
+export function parseTicketSubdomain(value: string): string | null {
+  return /^\s*https?:\/\/([a-z0-9-]+)\.zendesk\.com\//i.exec(value)?.[1]?.toLowerCase() ?? null;
+}
+
 const proposal = z.object({
   resource: z.string(),
   action: z.enum(["create", "update", "delete"]),

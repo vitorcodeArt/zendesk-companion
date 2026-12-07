@@ -8,7 +8,7 @@ import type { ConnectionSummary, DashboardResponse } from "@/lib/dashboard/types
 
 /**
  * GET /api/dashboard?c=<connectionId>&v=<trackedViewId>
- * Sem parâmetros usa a primeira conexão confirmada e a primeira view acompanhada.
+ * Sem parâmetros usa a instância de trabalho (ou a primeira conexão confirmada) e a primeira view acompanhada.
  */
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -34,7 +34,8 @@ export async function GET(req: NextRequest) {
       fetchedAt: new Date().toISOString(), ...o,
     } satisfies DashboardResponse);
 
-  const row = rows.find((r) => r.id === req.nextUrl.searchParams.get("c")) ?? rows[0];
+  const row =
+    rows.find((r) => r.id === req.nextUrl.searchParams.get("c")) ?? rows.find((r) => r.id === settings?.workConnectionId) ?? rows[0];
   if (!row) return empty({ status: "no_connection" });
   const connection = connections.find((c) => c.id === row.id)!;
 

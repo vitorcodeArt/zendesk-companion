@@ -21,6 +21,7 @@ const db = vi.hoisted(() => {
     ticketDraft: {
       create: async ({ data }: { data: Omit<(typeof state.drafts)[number], "id"> }) => { const d = { id: `d${state.drafts.length + 1}`, ...data }; state.drafts.push(d); return d; },
     },
+    userSettings: { findUnique: async () => null },
     user: { findUnique: async () => ({ email: "a@example.com" }) },
   };
   return { state, prisma };

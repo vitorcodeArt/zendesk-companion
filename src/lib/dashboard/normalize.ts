@@ -68,6 +68,7 @@ export function normalizeTicket(
     priority: (t.priority && PRIORITIES.has(t.priority) ? t.priority : null) as Priority,
     requesterName: user?.name ?? "Solicitante desconhecido",
     requesterEmail: user?.email ?? null,
+    organizationId: t.organization_id ?? null,
     organizationName: org?.name ?? null,
     description: (t.description ?? "").slice(0, 2000),
     tags: t.tags ?? [],

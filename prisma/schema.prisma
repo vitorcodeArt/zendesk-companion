@@ -71,6 +71,8 @@ model UserSettings {
   warnDays     Int     @default(2)
   criticalDays Int     @default(4)
   businessDays Boolean @default(false)
+  // Instância de trabalho: onde ficam os tickets de atendimento aos clientes (central do app)
+  workConnectionId String?
 }
 
 model Account {
@@ -154,8 +156,24 @@ model ZendeskConnection {
   adminChanges AdminChange[]
   snapshots    AdminSnapshot[]
   proposals    AdminProposal[]
+  orgLinks     OrgLink[]       @relation("OrgLinkSource")
+  linkedFrom   OrgLink[]       @relation("OrgLinkTarget")
 
   @@unique([userId, subdomain])
+}
+
+// Organização de um ticket (na instância de origem) ↔ instância Zendesk daquele cliente.
+model OrgLink {
+  id                 String            @id @default(cuid())
+  sourceConnectionId String
+  source             ZendeskConnection @relation("OrgLinkSource", fields: [sourceConnectionId], references: [id], onDelete: Cascade)
+  organizationId     String
+  organizationName   String
+  targetConnectionId String
+  target             ZendeskConnection @relation("OrgLinkTarget", fields: [targetConnectionId], references: [id], onDelete: Cascade)
+  createdAt          DateTime          @default(now())
+
+  @@unique([sourceConnectionId, organizationId])
 }
 
 model TrackedView {
@@ -309,8 +327,9 @@ model AdminProposal {
   // o que será enviado ao aplicar
   payload      Json?
   reason       String
-  // ticket que originou o pedido (opcional)
-  ticketId     String?
+  // ticket que originou o pedido (opcional); o subdomínio vazio significa a própria instância
+  ticketId        String?
+  ticketSubdomain String?
   status       ProposalStatus    @default(PENDING)
   error        String?
   createdAt    DateTime          @default(now())

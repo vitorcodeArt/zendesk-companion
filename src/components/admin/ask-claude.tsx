@@ -5,38 +5,52 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LuExternalLink, LuSparkles } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
-import { parseTicketRef } from "@/lib/admin/ask";
+import { parseTicketRef, parseTicketSubdomain } from "@/lib/admin/ask";
 import { CopyButton } from "./account-editors";
 import { useAdmin } from "./admin-context";
 import { control } from "./controls";
 import { ResultSummary, type ResultLine } from "./job-progress";
 import { Modal } from "./overlay";
 import { adminFetch } from "./use-admin";
+import { useInstances } from "./use-instances";
 
 /** Fluxo manual: monta o contexto para colar no claude.ai e recebe a resposta de volta como proposta. */
-export function AskClaude({ resource, id, name }: { resource: string; id?: string; name: string }) {
+export function AskClaude({ resource, id, name, ticket, label = "Pedir ao Claude" }: {
+  resource: string; id?: string; name: string;
+  /** Ticket já conhecido (pedido feito a partir do painel). */
+  ticket?: { id: string; instance: string };
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <LuSparkles aria-hidden className="size-4" /> Pedir ao Claude
+        <LuSparkles aria-hidden className="size-4" /> {label}
       </Button>
-      {open && <AskDialog resource={resource} id={id} name={name} onClose={() => setOpen(false)} />}
+      {open && <AskDialog resource={resource} id={id} name={name} initialTicket={ticket} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function AskDialog({ resource, id, name, onClose }: { resource: string; id?: string; name: string; onClose: () => void }) {
-  const { connectionId } = useAdmin();
+function AskDialog({ resource, id, name, initialTicket, onClose }: {
+  resource: string; id?: string; name: string; initialTicket?: { id: string; instance: string }; onClose: () => void;
+}) {
+  const { connectionId, subdomain } = useAdmin();
+  const instances = useInstances().data;
   const qc = useQueryClient();
   const [request, setRequest] = useState("");
-  const [ticket, setTicket] = useState("");
+  const [ticket, setTicket] = useState(initialTicket?.id ?? "");
+  const [chosenInstance, setChosenInstance] = useState(initialTicket?.instance ?? "");
   const [prompt, setPrompt] = useState("");
   const [answer, setAnswer] = useState("");
   const [results, setResults] = useState<ResultLine[] | null>(null);
   const [busy, setBusy] = useState<"prompt" | "import" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ticketId = ticket.trim() ? parseTicketRef(ticket) : undefined;
+  // endereço colado > escolha > instância de trabalho > esta instância
+  const work = instances?.instances.find((i) => i.id === instances.workConnectionId)?.subdomain;
+  const ticketInstance = parseTicketSubdomain(ticket) ?? (chosenInstance || work || subdomain);
+  const ticketBody = ticketId ? { ticketId, ticketInstance } : {};
 
   async function run(step: "prompt" | "import", fn: () => Promise<void>) {
     setBusy(step);
@@ -53,11 +67,11 @@ function AskDialog({ resource, id, name, onClose }: { resource: string; id?: str
   const edit = (set: (v: string) => void) => (v: string) => { set(v); setPrompt(""); };
 
   const build = () => run("prompt", async () => {
-    const r = await adminFetch<{ prompt: string }>(connectionId, "claude-prompt", { method: "POST", body: { resource, id, request, ticketId: ticketId ?? undefined } });
+    const r = await adminFetch<{ prompt: string }>(connectionId, "claude-prompt", { method: "POST", body: { resource, id, request, ...ticketBody } });
     setPrompt(r.prompt);
   });
   const send = () => run("import", async () => {
-    const r = await adminFetch<{ results: ResultLine[] }>(connectionId, "proposals/import", { method: "POST", body: { text: answer, ticketId: ticketId ?? undefined } });
+    const r = await adminFetch<{ results: ResultLine[] }>(connectionId, "proposals/import", { method: "POST", body: { text: answer, ...ticketBody } });
     setResults(r.results);
     if (r.results.every((x) => x.success)) setAnswer("");
     void qc.invalidateQueries({ queryKey: ["admin", connectionId, "proposals"] });
@@ -75,6 +89,14 @@ function AskDialog({ resource, id, name, onClose }: { resource: string; id?: str
             <input className={control} value={ticket} onChange={(e) => edit(setTicket)(e.target.value)} placeholder="Número ou endereço do ticket" aria-invalid={ticketId === null} />
             <span className="block text-xs text-muted">Inclui o assunto, o histórico (também notas internas) e as suas notas no texto.</span>
           </label>
+          {ticketId && (instances?.instances.length ?? 0) > 1 && (
+            <label className="block space-y-1 text-sm">
+              <span className="font-semibold">O ticket é de qual instância?</span>
+              <select className={control} value={ticketInstance} disabled={parseTicketSubdomain(ticket) !== null} onChange={(e) => edit(setChosenInstance)(e.target.value)}>
+                {instances!.instances.map((i) => <option key={i.id} value={i.subdomain}>{i.subdomain}</option>)}
+              </select>
+            </label>
+          )}
           {ticketId === null && <p role="alert" className="text-sm text-danger-fg">Não reconheci o número do ticket.</p>}
           {id && <p className="text-xs text-muted">Vai a versão salva na Zendesk, não o que estiver editado e ainda não salvo.</p>}
           <Button disabled={busy !== null || request.trim().length < 3 || ticketId === null} onClick={build}>{busy === "prompt" ? "Montando…" : "Montar texto"}</Button>
