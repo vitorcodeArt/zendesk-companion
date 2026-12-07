@@ -22,6 +22,8 @@ import { JobProgress, ResultSummary, type ResultLine } from "./job-progress";
 import { control } from "./controls";
 import { Modal } from "./overlay";
 import { TagTool, UserImport } from "./people-tools";
+import { CopyButton } from "./account-editors";
+import { placeholderOf } from "@/lib/admin/dynamic-content";
 import { ReorderList } from "./reorder-list";
 import { ResourceDrawer } from "./resource-drawer";
 import { ResourceTable } from "./resource-table";
@@ -298,6 +300,7 @@ export function ResourceView({ resource }: { resource: string }) {
   });
 
   const extraColumns = [
+    ...(resource === "dynamic-content" ? [{ key: "_copy", label: "Copiar", render: (i: Item) => <CopyButton text={placeholderOf(i)} label={`Copiar ${placeholderOf(i)}`} /> }] : []),
     ...(isRule && hasConditions(resource)
       ? [{ key: "_cond", label: "Condições", render: (i: Item) => { const c = getConditions(i, resource); return c.all.length + c.any.length; } }]
       : []),

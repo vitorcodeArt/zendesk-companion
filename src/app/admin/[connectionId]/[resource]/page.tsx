@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { AuditView } from "@/components/admin/audit-view";
 import { ComingSoon } from "@/components/admin/coming-soon";
 import { ResourceView } from "@/components/admin/resource-view";
 import { getResource } from "@/lib/admin/resources";
@@ -9,6 +10,7 @@ async function Content({ params }: { params: PageProps<"/admin/[connectionId]/[r
   const { connectionId, resource } = await params;
   const def = getResource(resource);
   if (!def) notFound();
+  if (resource === "audit") return <AuditView key={connectionId} />;
   // key: trocar de recurso ou instância zera busca, seleção e diálogos
   return def.status === "soon" ? <ComingSoon resource={resource} /> : <ResourceView key={`${connectionId}:${resource}`} resource={resource} />;
 }

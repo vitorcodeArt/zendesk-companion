@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { LuArrowLeft, LuChevronDown, LuChevronRight, LuHistory, LuLayoutDashboard, LuLock, LuMenu } from "react-icons/lu";
+import { LuArrowLeft, LuChevronDown, LuChevronRight, LuHistory, LuLayoutDashboard, LuLock, LuMenu, LuSparkles } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem, MenuLabel } from "@/components/ui/menu";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -40,6 +40,7 @@ function NavTree({ base, pathname, onNavigate }: { base: string; pathname: strin
       <div className="space-y-0.5">
         {link(base, <><LuLayoutDashboard aria-hidden className="size-4" /> Visão geral</>)}
         {link(`${base}/history`, <><LuHistory aria-hidden className="size-4" /> Histórico</>)}
+        {link(`${base}/proposals`, <><LuSparkles aria-hidden className="size-4" /> Propostas do Claude</>)}
       </div>
       {GROUPS.map((g) => {
         const open = !closed.has(g);

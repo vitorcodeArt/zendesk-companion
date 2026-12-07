@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdmin } from "./admin-context";
+import { BackupsCard } from "./backups-card";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { adminFetch } from "./use-admin";
 
@@ -77,6 +78,8 @@ export function OverviewView() {
           </p>
         </Card>
       )}
+
+      <BackupsCard />
 
       <Card className="space-y-2 p-4">
         <div className="flex items-center justify-between gap-2">
