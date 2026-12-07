@@ -6,6 +6,7 @@ import { LuCircleCheck, LuExternalLink, LuLock, LuRefreshCw } from "react-icons/
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { describeUsage, findFieldUsage, isFieldResource } from "@/lib/admin/fields";
 import { writablePayload } from "@/lib/admin/payload";
 import { getResource, type ResourceDef } from "@/lib/admin/resources";
 import { describeRule, ruleSearchText } from "@/lib/admin/rules/describe";
@@ -16,7 +17,11 @@ import { changedPayload, toWriteShape } from "@/lib/admin/rules/shape";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
 import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
-import { JobProgress } from "./job-progress";
+import { download } from "./download";
+import { JobProgress, ResultSummary, type ResultLine } from "./job-progress";
+import { control } from "./controls";
+import { Modal } from "./overlay";
+import { TagTool, UserImport } from "./people-tools";
 import { ReorderList } from "./reorder-list";
 import { ResourceDrawer } from "./resource-drawer";
 import { ResourceTable } from "./resource-table";
@@ -27,15 +32,6 @@ import { adminFetch, getByPath, itemTitle, useResourceList, type Item } from "./
 const BULK_LIMIT = 100;
 type Editor = { mode: "create" | "edit"; title: string; initial: Item };
 
-function download(name: string, data: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 /** Cópia para "Clonar": título "Cópia de …", inativa quando o recurso permite. */
 function cloneOf(def: ResourceDef, item: Item): Item {
   const copy: Item = writablePayload(toWriteShape(def.key, item), ["position", "raw_title", "raw_title_in_portal", "raw_description", "default", "system_field_options"]);
@@ -43,6 +39,8 @@ function cloneOf(def: ResourceDef, item: Item): Item {
   copy[def.titleKey] = joinTitle(category, `Cópia de ${name}`);
   // feriados são recriados na cópia, sem os ids da agenda original
   if (Array.isArray(copy.holidays)) copy.holidays = (copy.holidays as Item[]).map((h) => writablePayload(h));
+  // opções ganham ids novos na cópia
+  if (Array.isArray(copy.custom_field_options)) copy.custom_field_options = (copy.custom_field_options as Item[]).map((o) => ({ name: o.name, value: o.value }));
   if (typeof copy.key === "string") copy.key = `${copy.key}_copia`;
   if (def.active) copy[def.active.key] = def.active.off;
   return copy;
@@ -52,10 +50,26 @@ export function ResourceView({ resource }: { resource: string }) {
   const def = getResource(resource)!;
   const { connectionId, subdomain, readOnly } = useAdmin();
   const qc = useQueryClient();
-  const list = useResourceList(connectionId, resource);
+  // usuários: a busca, o filtro e a paginação são feitos pela Zendesk
+  const isUsers = resource === "users";
+  const [userSearch, setUserSearch] = useState({ query: "", role: "", page: 1 });
+  const [userText, setUserText] = useState("");
+  const fullList = useResourceList(connectionId, resource, !isUsers);
+  const userList = useQuery({
+    queryKey: ["admin", connectionId, "users", userSearch],
+    enabled: isUsers,
+    retry: false,
+    queryFn: async () => {
+      const q = new URLSearchParams({ query: userSearch.query, page: String(userSearch.page), ...(userSearch.role ? { role: userSearch.role } : {}) });
+      const r = await adminFetch<{ users: Item[]; count: number | null; hasMore: boolean }>(connectionId, `users?${q}`);
+      return { items: r.users, count: r.count, hasMore: r.hasMore, truncated: false };
+    },
+  });
+  const list = isUsers ? userList : fullList;
   const [editor, setEditor] = useState<Editor | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<{ ids: string[]; labels: string[] } | null>(null);
+  const [report, setReport] = useState<ResultLine[] | null>(null);
   const [reordering, setReordering] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +123,32 @@ export function ResourceView({ resource }: { resource: string }) {
     if (full) setEditor({ mode: "edit", title: titleOf(full), initial: full });
   }
 
+  /** Onde o campo é usado (formulários e regras), para avisar antes de desativar ou excluir. */
+  async function usageWarning(items: Item[]): Promise<string | undefined> {
+    if (!isFieldResource(resource)) return undefined;
+    try {
+      const [forms, triggers, automations, macros, views] = await Promise.all(
+        ["ticket-forms", "triggers", "automations", "macros", "views"].map((r) =>
+          qc.fetchQuery({ queryKey: ["admin", connectionId, "list", r], queryFn: () => adminFetch<{ items: Item[]; truncated: boolean }>(connectionId, `resources/${r}`), staleTime: 30_000 }),
+        ),
+      );
+      const sources = { forms: forms.items, triggers: triggers.items, automations: automations.items, macros: macros.items, views: views.items };
+      const partial = [forms, triggers, automations, macros, views].some((l) => l.truncated) ? " (verificação parcial: há listas truncadas)" : "";
+      const lines = items.flatMap((item) => {
+        const usage = findFieldUsage(resource, item, sources);
+        return usage.length ? [`“${titleOf(item)}” é usado em ${describeUsage(usage)}`] : [];
+      });
+      return lines.length ? `${lines.join(". ")}${partial}.` : partial ? `Nenhum uso encontrado${partial}.` : undefined;
+    } catch {
+      return "Não foi possível verificar onde o campo é usado.";
+    }
+  }
+
   async function clone(item: Item) {
+    if (item.removable === false || item.system === true) {
+      setError("Campos do sistema não podem ser clonados.");
+      return;
+    }
     const full = await fetchFull(item);
     if (full) setEditor({ mode: "create", title: `Clonar “${titleOf(item)}”`, initial: cloneOf(def, full) });
   }
@@ -117,13 +156,13 @@ export function ResourceView({ resource }: { resource: string }) {
   const sentences = (before: Item | null, after: Item | null) =>
     summary ? { before: before ? summary(before) : "", after: after ? summary(after) : "" } : undefined;
 
-  function submit(draft: Item) {
+  async function submit(draft: Item) {
     if (!editor) return;
     const name = titleOf(draft);
     if (editor.mode === "create") {
       ask(
         { title: `Criar “${name}”`, before: null, after: draft, confirmLabel: "Criar", summary: sentences(null, draft) },
-        () => adminFetch(connectionId, base, { method: "POST", body: { payload: draft } }),
+        async () => showReport(await adminFetch(connectionId, base, { method: "POST", body: { payload: draft } })),
         `“${name}” criado.`,
       );
       return;
@@ -131,34 +170,46 @@ export function ResourceView({ resource }: { resource: string }) {
     // só o que mudou (mais o que a Zendesk exige reenviar junto)
     const payload = changedPayload(resource, editor.initial, draft);
     const warnings = resource === "automations" ? validateAutomation(draft).warnings : [];
+    if (def.active && getByPath(editor.initial, def.active.key) === def.active.on && getByPath(draft, def.active.key) === def.active.off) {
+      const usage = await usageWarning([editor.initial]);
+      if (usage) warnings.unshift(usage);
+    }
     ask(
       { title: `Salvar “${name}”`, before: editor.initial, after: draft, confirmLabel: "Salvar", summary: sentences(editor.initial, draft), warning: warnings[0] },
-      () => adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(editor.initial))}`, { method: "PUT", body: { payload } }),
+      async () => showReport(await adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(editor.initial))}`, { method: "PUT", body: { payload } })),
       `“${name}” atualizado.`,
     );
   }
 
-  function toggle(item: Item) {
+  /** Membros adicionados/removidos: um resultado por pessoa ou grupo. */
+  const showReport = (response: unknown) => {
+    const lines = (response as { item?: { membership_report?: { label: string; success: boolean; error?: string }[] } })?.item?.membership_report;
+    if (lines?.length) setReport(lines.map((l) => ({ label: l.label, success: l.success, status: l.error })));
+  };
+
+  async function toggle(item: Item) {
     const { key, on, off } = def.active!;
     const activating = getByPath(item, key) !== on;
     const value = activating ? on : off;
     const verb = activating ? "Ativar" : "Desativar";
+    const warning = activating ? undefined : await usageWarning([item]);
     ask(
-      { title: `${verb} “${titleOf(item)}”`, before: item, after: { ...item, [key]: value }, confirmLabel: verb },
+      { title: `${verb} “${titleOf(item)}”`, before: item, after: { ...item, [key]: value }, confirmLabel: verb, warning },
       () => adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(item))}`, { method: "PUT", body: { payload: { [key]: value } } }),
       `“${titleOf(item)}” ${activating ? "ativado" : "desativado"}.`,
     );
   }
 
-  function remove(item: Item) {
+  async function remove(item: Item) {
+    const warning = await usageWarning([item]);
     ask(
-      { title: `Excluir “${titleOf(item)}”`, before: item, after: null, confirmLabel: "Excluir", destructive: true, summary: sentences(item, null) },
+      { title: `Excluir “${titleOf(item)}”`, before: item, after: null, confirmLabel: "Excluir", destructive: true, summary: sentences(item, null), warning },
       () => adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(item))}`, { method: "DELETE" }),
       `“${titleOf(item)}” excluído.`,
     );
   }
 
-  function bulk(op: "activate" | "deactivate" | "delete", items: Item[]) {
+  async function bulk(op: "activate" | "deactivate" | "delete", items: Item[]) {
     if (items.length > BULK_LIMIT) {
       setError(`Selecione no máximo ${BULK_LIMIT} itens por vez.`);
       return;
@@ -166,6 +217,7 @@ export function ResourceView({ resource }: { resource: string }) {
     const verb = op === "delete" ? "Excluir" : op === "activate" ? "Ativar" : "Desativar";
     const summary = (value?: unknown) =>
       items.map((i) => ({ id: idOf(i), [def.titleKey]: titleOf(i), ...(def.active ? { [def.active.key]: value ?? getByPath(i, def.active.key) } : {}) }));
+    const usage = op === "activate" ? undefined : await usageWarning(items);
     ask(
       {
         title: `${verb} ${items.length} ${items.length === 1 ? "item" : "itens"}`,
@@ -173,11 +225,11 @@ export function ResourceView({ resource }: { resource: string }) {
         after: op === "delete" ? [] : summary(op === "activate" ? def.active!.on : def.active!.off),
         confirmLabel: verb,
         destructive: op === "delete",
-        warning: "Operações em lote não podem ser desfeitas pelo Histórico.",
+        warning: ["Operações em lote não podem ser desfeitas pelo Histórico.", usage].filter(Boolean).join(" "),
       },
       async () => {
         const { job } = await adminFetch<{ job: { id: string } | null }>(connectionId, `${base}/bulk`, { method: "POST", body: { op, ids: items.map(idOf) } });
-        if (job) setJobId(job.id);
+        if (job) setJobs({ ids: [job.id], labels: items.map(titleOf) });
       },
       "Operação em lote enviada.",
     );
@@ -261,7 +313,7 @@ export function ResourceView({ resource }: { resource: string }) {
     : [];
 
   const newItem = () => setEditor({ mode: "create", title: `Novo em ${def.label.toLowerCase()}`, initial: structuredClone(def.template) });
-  const exportItems = (sel: Item[]) => download(`${subdomain}-${def.key}-${new Date().toISOString().slice(0, 10)}.json`, { [def.collection]: sel });
+  const exportItems = (sel: Item[]) => download(`${subdomain}-${def.key}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ [def.collection]: sel }, null, 2));
 
   return (
     <div className="space-y-4">
@@ -280,6 +332,20 @@ export function ResourceView({ resource }: { resource: string }) {
 
       {def.readOnly && <p className="flex items-center gap-2 text-sm text-muted"><LuLock aria-hidden className="size-4" /> Somente leitura.</p>}
       {def.hint && <p className="text-sm text-muted">{def.hint}</p>}
+      {resource === "tags" && <TagTool onChanged={refresh} />}
+      {isUsers && (
+        <form className="flex flex-wrap gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setUserSearch((s) => ({ ...s, query: userText.trim(), page: 1 })); }}>
+          <input aria-label="Buscar na Zendesk" placeholder="Nome, e-mail, telefone ou organização" className={`${control} min-w-0 flex-1`} value={userText} onChange={(e) => setUserText(e.target.value)} />
+          <select aria-label="Papel" className={`${control} !w-44`} value={userSearch.role} onChange={(e) => setUserSearch((s) => ({ ...s, role: e.target.value, page: 1 }))}>
+            <option value="">Todos os papéis</option>
+            <option value="end-user">Clientes</option>
+            <option value="agent">Agentes</option>
+            <option value="admin">Administradores</option>
+          </select>
+          <Button type="submit" variant="outline">Buscar</Button>
+          <UserImport onChanged={refresh} />
+        </form>
+      )}
       {notice && <p role="status" className="flex items-center gap-2 rounded-lg bg-success-bg p-3 text-sm text-success-fg"><LuCircleCheck aria-hidden className="size-4" /> {notice}</p>}
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>}
       {list.data?.truncated && (
@@ -300,7 +366,7 @@ export function ResourceView({ resource }: { resource: string }) {
         <ReorderList def={def} items={def.endpoints.reorder?.activeOnly ? ordered.filter((i) => i.active !== false) : ordered} onCancel={() => setReordering(false)} onSave={saveOrder} />
       ) : (
         <ResourceTable
-          def={def} items={def.endpoints.reorder ? ordered : items} canWrite={canWrite}
+          def={def} items={def.endpoints.reorder ? ordered : items} canWrite={canWrite} serverSearch={isUsers}
           summary={summary} searchText={searchText} extraColumns={extraColumns} extraFilters={extraFilters}
           onOpen={open}
           onNew={newItem}
@@ -316,11 +382,24 @@ export function ResourceView({ resource }: { resource: string }) {
         />
       )}
 
+      {isUsers && userList.data && (userSearch.page > 1 || userList.data.hasMore) && (
+        <nav aria-label="Páginas da busca" className="flex items-center justify-end gap-2 text-sm">
+          <span className="text-muted">{userList.data.count !== null ? `${userList.data.count} usuários · ` : ""}página {userSearch.page} da Zendesk</span>
+          <Button variant="outline" size="sm" disabled={userSearch.page === 1} onClick={() => setUserSearch((s) => ({ ...s, page: s.page - 1 }))}>Anteriores</Button>
+          <Button variant="outline" size="sm" disabled={!userList.data.hasMore || userSearch.page >= 100} onClick={() => setUserSearch((s) => ({ ...s, page: s.page + 1 }))}>Próximos</Button>
+        </nav>
+      )}
+
       {editor && (
         <ResourceDrawer def={def} mode={editor.mode} title={editor.title} initial={editor.initial} canWrite={canWrite} data={data} onClose={() => setEditor(null)} onSubmit={submit} />
       )}
       {confirm && <ConfirmChangeDialog request={confirm} subdomain={subdomain} onClose={() => setConfirm(null)} />}
-      {jobId && <JobProgress connectionId={connectionId} jobId={jobId} onFinished={refresh} onClose={() => setJobId(null)} />}
+      {jobs && <JobProgress connectionId={connectionId} jobIds={jobs.ids} labels={jobs.labels} onFinished={refresh} onClose={() => setJobs(null)} />}
+      {report && (
+        <Modal title="Resultado dos vínculos" onClose={() => setReport(null)} footer={<Button onClick={() => setReport(null)}>Concluir</Button>}>
+          <ResultSummary results={report} />
+        </Modal>
+      )}
     </div>
   );
 }

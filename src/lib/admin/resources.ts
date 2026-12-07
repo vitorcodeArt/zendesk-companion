@@ -339,7 +339,7 @@ export const RESOURCES: ResourceDef[] = [
     columns: [{ key: "name", label: "Tag" }, { key: "count", label: "Usos", kind: "count" }],
     searchKeys: ["name"], readOnly: true, canClone: false,
     adminCenterPath: "/admin/objects-rules/tickets/tags",
-    hint: "A Zendesk não permite editar tags por esta API; a lista é somente leitura.",
+    hint: "Tags mais usadas nos últimos 60 dias. A lista é somente leitura; para alterar tags nos tickets, use a ferramenta em lote.",
   },
 
   // --- Pessoas ---

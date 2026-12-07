@@ -42,8 +42,10 @@ function toggled(s: Set<string>, key: string) {
 const sortValue = (v: unknown) => (typeof v === "number" ? v : typeof v === "boolean" ? Number(v) : String(v ?? "").toLowerCase());
 
 export function ResourceTable({
-  def, items, canWrite, onOpen, onNew, onClone, onToggle, onDelete, onBulk, onExport, onReorder, summary, searchText, extraColumns = [], extraFilters = [],
+  def, items, canWrite, onOpen, onNew, onClone, onToggle, onDelete, onBulk, onExport, onReorder, summary, searchText, extraColumns = [], extraFilters = [], serverSearch = false,
 }: {
+  /** A busca é feita por quem usa a tabela (a daqui é escondida). */
+  serverSearch?: boolean;
   /** Texto sob o título (a regra em português). */
   summary?: (item: Item) => string;
   /** Busca adicional (dentro de condições/ações). */
@@ -112,7 +114,7 @@ export function ResourceTable({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-48 flex-1">
+        <div className={serverSearch ? "hidden" : "relative min-w-48 flex-1"}>
           <LuSearch aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <input
             type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} aria-label={`Buscar em ${def.label}`}
