@@ -46,21 +46,21 @@ function OptionsEditor({ draft, onChange, disabled }: Pick<Props, "draft" | "onC
           <li
             key={o.id ?? `new-${i}`} draggable={!disabled} onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()}
             onDrop={() => { if (drag !== null) set(move(options, drag, i)); setDrag(null); }}
-            className="flex items-center gap-1 rounded-lg bg-surface-2 p-1"
+            className="flex flex-wrap items-center gap-1 rounded-lg bg-surface-2 p-1"
           >
             <LuGripVertical aria-hidden className="size-4 shrink-0 cursor-grab text-muted" />
             <input
-              aria-label={`Nome da opção ${i + 1}`} placeholder="Nome" className={control} disabled={disabled} value={o.name ?? ""}
+              aria-label={`Nome da opção ${i + 1}`} placeholder="Nome" className={`${control} !w-auto min-w-32 flex-1`} disabled={disabled} value={o.name ?? ""}
               // opção nova: a tag acompanha o nome enquanto não for editada à mão
               onChange={(e) => set(replaceAt(options, i, { ...o, name: e.target.value, value: !o.id && (!o.value || o.value === slugTag(o.name)) ? slugTag(e.target.value) : o.value }))}
             />
-            <input aria-label={`Tag da opção ${i + 1}`} placeholder="tag" className={`${control} font-mono`} disabled={disabled} value={o.value ?? ""} onChange={(e) => set(replaceAt(options, i, { ...o, value: e.target.value }))} />
+            <input aria-label={`Tag da opção ${i + 1}`} placeholder="tag" className={`${control} !w-auto min-w-32 flex-1 font-mono`} disabled={disabled} value={o.value ?? ""} onChange={(e) => set(replaceAt(options, i, { ...o, value: e.target.value }))} />
             {!disabled && (
-              <>
+              <span className="ml-auto flex">
                 <Button variant="ghost" size="sm" aria-label={`Subir opção ${i + 1}`} disabled={i === 0} onClick={() => set(move(options, i, i - 1))}><LuArrowUp aria-hidden className="size-4" /></Button>
                 <Button variant="ghost" size="sm" aria-label={`Descer opção ${i + 1}`} disabled={i === options.length - 1} onClick={() => set(move(options, i, i + 1))}><LuArrowDown aria-hidden className="size-4" /></Button>
                 <Button variant="ghost" size="sm" aria-label={`Remover opção ${i + 1}`} onClick={() => set(removeAt(options, i))}><LuTrash2 aria-hidden className="size-4" /></Button>
-              </>
+              </span>
             )}
           </li>
         ))}
