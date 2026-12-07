@@ -29,6 +29,9 @@ const INSTRUCTIONS: Record<ClaudeTask, string> = {
 const KIND_LABEL = { NOTE: "Nota", SOLUTION: "Solução", STEP: "Passo" } as const;
 const ROLE_LABEL = { requester: "Cliente", agent: "Agente", other: "Outro" } as const;
 
+/** Subdomínio da instância do ticket, tirado do link dele. */
+const instanceOf = (url: string) => /^https:\/\/([a-z0-9-]+)\.zendesk\.com\//i.exec(url)?.[1] ?? null;
+
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -45,8 +48,10 @@ export function buildTicketContext(d: TicketDetailResponse, now: number, rules: 
   const waiting = customerWaiting(d.lastPublicAgentReplyAt, d.lastRequesterCommentAt);
 
   const notes = [...d.notes].reverse(); // mais antiga primeiro
+  const instance = instanceOf(t.url);
   const parts = [
     "=== TICKET ===",
+    ...(instance ? [`Instância Zendesk: ${instance} (${instance}.zendesk.com)`] : []),
     `#${t.id} · ${t.subject}`,
     `Status: ${t.statusLabel} · Prioridade: ${priorityOf(t.priority).label}`,
     `Solicitante: ${t.requesterName}${t.organizationName ? ` (${t.organizationName})` : ""}`,
@@ -79,5 +84,9 @@ export function buildTicketContext(d: TicketDetailResponse, now: number, rules: 
 
 /** Texto que o usuário cola no claude.ai: instrução + contexto. A resposta só vai ao cliente se ele aprovar o envio. */
 export function buildClaudePrompt(task: ClaudeTask, d: TicketDetailResponse, now: number, rules: AdherenceRules): string {
-  return `${INSTRUCTIONS[task]}\n\n${buildTicketContext(d, now, rules)}`;
+  const instance = instanceOf(d.ticket.url);
+  const connector = instance
+    ? `\n\nSe usar as ferramentas do Zendesk Companion para este caso, passe connection "${instance}" e ticketId "${d.ticket.id}".`
+    : "";
+  return `${INSTRUCTIONS[task]}${connector}\n\n${buildTicketContext(d, now, rules)}`;
 }

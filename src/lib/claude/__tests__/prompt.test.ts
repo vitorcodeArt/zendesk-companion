@@ -33,6 +33,12 @@ const detail: TicketDetailResponse = {
 };
 
 describe("buildClaudePrompt", () => {
+  it("diz de qual instância é o ticket", () => {
+    const d = { ...detail, ticket: { ...detail.ticket, url: "https://vulcabrs.zendesk.com/agent/tickets/48213" } };
+    const p = buildClaudePrompt("draft", d, NOW, DEFAULT_RULES);
+    expect(p).toContain("Instância Zendesk: vulcabrs (vulcabrs.zendesk.com)");
+    expect(p).toContain('connection "vulcabrs" e ticketId "48213"');
+  });
   it("rascunho: instrução de resposta pública + contexto completo", () => {
     const p = buildClaudePrompt("draft", detail, NOW, DEFAULT_RULES);
     expect(p).toMatch(/RESPOSTA PÚBLICA/);

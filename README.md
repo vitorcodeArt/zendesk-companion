@@ -155,7 +155,10 @@ proposta, com o link do ticket. Segredos são mascarados e membros de grupos e o
 Há um limite de 50 propostas pendentes por instância. Os dados lidos (inclusive de usuários, em `admin_list` e
 `admin_get`) vão para a conversa no Claude: só marque o acesso se isso for aceitável para a instância.
 
-Prompt `responder_ticket` (arg `ticketId`): lê o contexto, propõe a resposta e salva com `save_draft_reply`.
+Com mais de uma instância conectada, `get_ticket_context`, `add_note` e `save_draft_reply` exigem `connection`
+(números de ticket se repetem entre instâncias). O texto copiado no painel também diz de qual instância é o ticket.
+
+Prompt `responder_ticket` (args `ticketId` e `connection` opcional): lê o contexto, propõe a resposta e salva com `save_draft_reply`.
 
 No app: o painel do Claude mostra **Rascunhos do Claude** do ticket selecionado (editar, "Aprovar e enviar" com confirmação, "Descartar") e a lista
 exibe um selo com a contagem de pendentes (atualiza junto com o polling). Em **/settings → Claude (MCP)** ficam a URL, o passo a passo e as

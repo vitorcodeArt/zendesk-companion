@@ -119,11 +119,19 @@ describe("tools: isolamento por usuário e escopos", () => {
     const out = await listConnections(A);
     expect((out.data.connections as { subdomain: string }[]).map((c) => c.subdomain)).toEqual(["acme"]);
   });
-  it("add_note e save_draft_reply usam a conexão padrão do usuário", async () => {
+  it("add_note e save_draft_reply usam a única conexão do usuário", async () => {
     await addNote(A, { ticketId: "10", kind: "NOTE", content: "ok" });
     await saveDraftReply(A, { ticketId: "10", body: "Olá" });
     expect(db.state.notes[0]).toMatchObject({ connectionId: "cA", zendeskTicketId: "10", kind: "NOTE" });
     expect(db.state.drafts[0]).toMatchObject({ connectionId: "cA", ticketId: "10", status: "PENDING", source: "claude-mcp" });
+  });
+  it("com mais de uma instância, ação em ticket exige dizer qual", async () => {
+    db.state.conns.push({ id: "cA2", userId: "userA", subdomain: "vulcabrs", confirmedAt: new Date(), needsReconnect: false, createdAt: new Date(3) });
+    await expect(addNote(A, { ticketId: "10", kind: "NOTE", content: "x" })).rejects.toThrow(/acme, vulcabrs/);
+    await expect(saveDraftReply(A, { ticketId: "10", body: "x" })).rejects.toThrow(/mais de uma/);
+    expect(db.state.notes.length + db.state.drafts.length).toBe(0);
+    await saveDraftReply(A, { ticketId: "10", body: "Olá", connection: "vulcabrs" });
+    expect(db.state.drafts[0]).toMatchObject({ connectionId: "cA2" });
   });
   it("não grava em conexão de outro usuário (por id nem por subdomínio)", async () => {
     for (const ref of ["cB", "globex"]) {

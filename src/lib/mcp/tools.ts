@@ -23,6 +23,9 @@ export function requireScope(ctx: ToolCtx, scope: Scope) {
 const ticketId = z.string().trim().regex(/^\d+$/, "ticketId deve ser numérico (ex.: 48213)");
 const connection = z.string().trim().min(1).max(100).optional()
   .describe("Subdomínio ou id da conexão Zendesk. Se omitido, usa a conexão padrão (a primeira).");
+// Números de ticket se repetem entre instâncias: com mais de uma, não há padrão seguro.
+const ticketConnection = z.string().trim().min(1).max(100).optional()
+  .describe("Subdomínio ou id da conexão Zendesk do ticket. Obrigatório quando há mais de uma conexão (veja list_connections).");
 
 export const schemas = {
   listMyTickets: {
@@ -33,17 +36,17 @@ export const schemas = {
     ),
     limit: z.number().int().min(1).max(50).default(20).describe("Máximo de tickets (1–50)."),
   },
-  getTicketContext: { ticketId, connection },
+  getTicketContext: { ticketId, connection: ticketConnection },
   addNote: {
     ticketId,
     kind: z.enum(["NOTE", "STEP", "SOLUTION"]).describe("NOTE = nota geral; STEP = passo realizado/a realizar; SOLUTION = solução confirmada"),
     content: z.string().trim().min(1, "content está vazio").max(5000, "content: máximo de 5000 caracteres"),
-    connection,
+    connection: ticketConnection,
   },
   saveDraftReply: {
     ticketId,
     body: z.string().trim().min(1, "body está vazio").max(10_000, "body: máximo de 10.000 caracteres"),
-    connection,
+    connection: ticketConnection,
   },
 };
 
@@ -63,6 +66,20 @@ export async function resolveConnection(userId: string, ref?: string): Promise<C
     throw new ToolError(`Conexão "${ref}" não encontrada. Disponíveis: ${all.map((c) => c.subdomain).join(", ")}.`);
   }
   return found;
+}
+
+/** Conexão de uma ação sobre um ticket: com várias instâncias, exige que ela seja informada. */
+export async function resolveTicketConnection(userId: string, ref?: string): Promise<Conn> {
+  if (!ref) {
+    const all = await userConnections(userId);
+    if (all.length > 1) {
+      throw new ToolError(
+        `Há mais de uma instância conectada e o mesmo número de ticket pode existir em várias. Informe "connection": ${all.map((c) => c.subdomain).join(", ")}. ` +
+          "Se não souber qual é, pergunte ao usuário.",
+      );
+    }
+  }
+  return resolveConnection(userId, ref);
 }
 
 async function rulesOf(userId: string): Promise<AdherenceRules> {
@@ -152,7 +169,7 @@ export async function listMyTickets(ctx: ToolCtx, input: { connection?: string; 
 
 export async function getTicketContext(ctx: ToolCtx, input: { ticketId: string; connection?: string }): Promise<ToolOutput> {
   requireScope(ctx, "tickets:read");
-  const conn = await resolveConnection(ctx.userId, input.connection);
+  const conn = await resolveTicketConnection(ctx.userId, input.connection);
   const now = Date.now();
   const rules = await rulesOf(ctx.userId);
   const d = await zendeskCall(conn, () => fetchTicketDetail(conn, input.ticketId));
@@ -190,7 +207,7 @@ export async function getTicketContext(ctx: ToolCtx, input: { ticketId: string; 
 
 export async function addNote(ctx: ToolCtx, input: { ticketId: string; kind: "NOTE" | "STEP" | "SOLUTION"; content: string; connection?: string }): Promise<ToolOutput> {
   requireScope(ctx, "notes:write");
-  const conn = await resolveConnection(ctx.userId, input.connection);
+  const conn = await resolveTicketConnection(ctx.userId, input.connection);
   const note = await prisma.ticketNote.create({
     data: { connectionId: conn.id, zendeskTicketId: input.ticketId, kind: input.kind, body: input.content },
   });
@@ -202,7 +219,7 @@ export async function addNote(ctx: ToolCtx, input: { ticketId: string; kind: "NO
 
 export async function saveDraftReply(ctx: ToolCtx, input: { ticketId: string; body: string; connection?: string }): Promise<ToolOutput> {
   requireScope(ctx, "drafts:write");
-  const conn = await resolveConnection(ctx.userId, input.connection);
+  const conn = await resolveTicketConnection(ctx.userId, input.connection);
   const draft = await prisma.ticketDraft.create({
     data: { connectionId: conn.id, ticketId: input.ticketId, body: input.body, source: "claude-mcp", status: "PENDING" },
   });

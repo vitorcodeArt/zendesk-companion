@@ -108,17 +108,20 @@ export function createMcpServer(ctx: ToolCtx): McpServer {
     {
       title: "Responder ticket",
       description: "Prepara uma resposta pública para um ticket e a salva como rascunho para aprovação do agente.",
-      argsSchema: { ticketId: z.string().trim().regex(/^\d+$/, "ticketId deve ser numérico").describe("Número do ticket na Zendesk") },
+      argsSchema: {
+        ticketId: z.string().trim().regex(/^\d+$/, "ticketId deve ser numérico").describe("Número do ticket na Zendesk"),
+        connection: z.string().trim().max(100).optional().describe("Subdomínio da instância (se houver mais de uma)"),
+      },
     },
-    ({ ticketId }) => ({
+    ({ ticketId, connection }) => ({
       messages: [
         {
           role: "user",
           content: {
             type: "text",
             text: [
-              `Ajude-me a responder o ticket #${ticketId}.`,
-              "1. Chame get_ticket_context com esse ticketId e leia tudo (SLA, aderência, minhas notas e o histórico).",
+              `Ajude-me a responder o ticket #${ticketId}${connection ? ` da instância ${connection}` : ""}.`,
+              "1. Chame get_ticket_context com esse ticketId (e a connection da instância; se houver várias e não souber qual, pergunte) e leia tudo.",
               "2. Proponha uma resposta pública em português do Brasil, em tom cordial e objetivo. Use minhas notas (soluções e passos) como fatos.",
               "3. Não invente prazos, valores ou promessas; se faltar informação, deixe [entre colchetes] para eu completar. Não mencione notas internas.",
               "4. Mostre o texto para mim e salve com save_draft_reply. Isso NÃO envia nada ao cliente: eu reviso e aprovo no app.",
