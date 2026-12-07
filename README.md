@@ -177,7 +177,19 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
   - *Visualizações:* colunas, agrupamento, restrição, contagem de tickets e prévia antes de salvar.
   - *SLAs* (de conta e de grupo): filtro e metas por prioridade, em horas úteis ou corridas.
   - *Horários:* fuso, intervalos por dia e feriados.
-- **Somente leitura:** Tags, Funções e Auditoria. **Em breve:** Usuários e Conteúdo dinâmico.
+- **Tickets:**
+  - *Campos:* por tipo, opções com tag (renomear, reordenar, importar/exportar CSV) e permissões do cliente. Antes de
+    desativar ou excluir, mostra em quais formulários, gatilhos, automações, macros e views o campo é usado.
+  - *Formulários:* ordem dos campos por arrastar, condições para agentes e clientes, marcas, clonar e reordenar.
+  - *Status personalizados:* por categoria, com rótulos de agente e de cliente.
+  - *Tags:* as mais usadas e inclusão/remoção em lote a partir de uma busca de tickets, com prévia.
+- **Pessoas:**
+  - *Usuários:* busca e filtro por papel na Zendesk; identidades (somente leitura), papel, função, grupos,
+    organizações, campos, suspender/reativar e criação em lote por CSV. Senhas nunca são exibidas nem alteradas.
+  - *Grupos e organizações:* membros, padrão, domínios, tags e campos. *Campos de usuário/organização:* mesmo editor
+    dos campos de ticket. *Funções:* permissões e clonagem; recusas do plano são exibidas com o motivo.
+- Lotes e mudanças de vínculos terminam com um resumo de sucesso/falha por item.
+- **Somente leitura:** Auditoria (a lista de Tags também). **Em breve:** Conteúdo dinâmico.
 - **Histórico:** cada escrita (inclusive as que falharam) guarda o antes e o depois, sem tokens e com campos
   sensíveis ocultados. **Desfazer** reaplica o estado anterior, recria o excluído (com **ID novo**), exclui o criado
   ou restaura a ordem. Operações em lote não são desfeitas.
@@ -195,6 +207,9 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
 - SLA de grupo: a referência da Zendesk é contraditória sobre a unidade de `target`; o app grava em **segundos**
   (como nos exemplos). Confira a primeira política criada.
 - Desfazer a exclusão de uma categoria ou agenda recria o item com ID novo.
+- Tags em lote: até 1.000 tickets por busca (limite da Zendesk); tickets fechados aparecem como falha.
+- CSV de usuários: até 500 linhas; sem a importação em massa habilitada na conta, até 50.
+- Editor de membros: até 500 vínculos por item e 100 alterações por vez.
 - A Zendesk limita contagens e prévias de visualizações a poucas chamadas por minuto.
 - A migration `20261207000000_admin_area` é aplicada no próximo deploy.
 
