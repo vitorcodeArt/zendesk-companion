@@ -9,15 +9,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ConversationDetail, Overview, UserDetail } from "@/lib/sunshine/types";
+import { CopyButton } from "./account-editors";
 import { useAdmin } from "./admin-context";
 import { control } from "./controls";
 import { adminFetch } from "./use-admin";
 
 const card = "space-y-3 rounded-xl border border-line bg-surface p-4";
 
-/** Diagnóstico da Sunshine Conversations da instância. Só leitura. */
-export function MessagingView() {
+const TABS = [["integrations", "Integrações"], ["routing", "Switchboard e webhooks"], ["conversations", "Conversas"]] as const;
+type Tab = (typeof TABS)[number][0];
+
+/** Recursos da Sunshine Conversations da instância. Só leitura. */
+export function SunshineView() {
   const { connectionId, subdomain } = useAdmin();
+  const [tab, setTab] = useState<Tab>("integrations");
   const q = useQuery({
     queryKey: ["admin", connectionId, "messaging"],
     queryFn: ({ signal }) => adminFetch<{ configured: false } | ({ configured: true } & Overview)>(connectionId, "messaging", { signal }),
@@ -28,7 +33,7 @@ export function MessagingView() {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="flex-1 text-xl font-bold">Mensageria</h1>
+        <h1 className="flex-1 text-xl font-bold">Sunshine</h1>
         <Button variant="outline" size="sm" disabled={q.isFetching} onClick={() => q.refetch()}>
           <LuRefreshCw aria-hidden className="size-4" /> Atualizar
         </Button>
@@ -46,31 +51,60 @@ export function MessagingView() {
         <>
           <p className="text-sm text-muted">{q.data.appName ?? "App sem nome"} · somente leitura</p>
           {q.data.warnings.map((w) => <p key={w} role="alert" className="rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">{w}</p>)}
-          <OverviewCards data={q.data} />
-          <Lookup />
+          <div role="tablist" aria-label="Recursos da Sunshine" className="flex flex-wrap gap-1 border-b border-line">
+            {TABS.map(([id, label]) => (
+              <button
+                key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                className={`min-h-11 border-b-2 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none ${tab === id ? "border-sel-ring text-text" : "border-transparent text-muted"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === "integrations" ? <Integrations channels={q.data.channels} /> : tab === "routing" ? <Routing data={q.data} /> : <Lookup />}
         </>
       )}
     </div>
   );
 }
 
-function OverviewCards({ data }: { data: Overview }) {
+function Integrations({ channels }: { channels: Overview["channels"] }) {
+  const [search, setSearch] = useState("");
+  const q = search.trim().toLowerCase();
+  const found = channels.filter((c) => `${c.name ?? ""} ${c.type} ${c.id} ${c.phoneNumber ?? ""}`.toLowerCase().includes(q));
+  const lines = found.map((c) => [c.id, c.name ?? "", c.type, c.status ?? "", c.phoneNumber ?? ""].join("\t"));
+
   return (
-    <>
-      <section aria-label="Canais" className={card}>
-        <h2 className="font-bold">Canais ({data.channels.length})</h2>
-        <ul className="divide-y divide-line">
-          {data.channels.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <span className="font-semibold">{c.name ?? c.id}</span>
+    <section aria-label="Integrações" className={card}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="flex-1 font-bold">Integrações ({found.length}{q ? ` de ${channels.length}` : ""})</h2>
+        {found.length > 0 && <CopyButton text={["id\tnome\ttipo\tstatus\ttelefone", ...lines].join("\n")} label="Copiar a lista de integrações" />}
+      </div>
+      <input type="search" aria-label="Buscar integração" className={control} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome, tipo, ID ou telefone" />
+      {found.length === 0 && <p className="text-sm text-muted">Nenhuma integração encontrada.</p>}
+      <ul className="divide-y divide-line">
+        {found.map((c) => (
+          <li key={c.id} className="space-y-1 py-2 text-sm">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{c.name ?? "(sem nome)"}</span>
               <Badge tone="neutral">{c.type}</Badge>
               {c.status && <Badge tone={c.status === "active" ? "success" : "warning"}>{c.status}</Badge>}
               {c.phoneNumber && <span>{c.phoneNumber}</span>}
-              <span className="text-xs break-all text-muted">{c.id}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+            </p>
+            <p className="flex flex-wrap items-center gap-2">
+              <code className="text-xs break-all text-muted">{c.id}</code>
+              <CopyButton text={c.id} label={`Copiar o ID de ${c.name ?? c.type}`} />
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Routing({ data }: { data: Overview }) {
+  return (
+    <>
       <section aria-label="Switchboard" className={card}>
         <h2 className="font-bold">Switchboard {data.switchboard && <Badge tone={data.switchboard.enabled ? "success" : "warning"}>{data.switchboard.enabled ? "ativo" : "desativado"}</Badge>}</h2>
         {!data.switchboard ? (

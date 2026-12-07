@@ -159,8 +159,8 @@ function ClientConfig({ target, ticket }: { target: InstanceSummary; ticket: { i
           <Link href={`/admin/${target.id}/${resource}`} className={`${link} inline-flex min-h-9 items-center gap-1 text-xs`}>
             Abrir {def.label} <LuExternalLink aria-hidden className="size-3" />
           </Link>
-          <Link href={`/admin/${target.id}/messaging`} className={`${link} inline-flex min-h-9 items-center gap-1 text-xs`}>
-            Mensageria <LuExternalLink aria-hidden className="size-3" />
+          <Link href={`/admin/${target.id}/sunshine`} className={`${link} inline-flex min-h-9 items-center gap-1 text-xs`}>
+            Sunshine <LuExternalLink aria-hidden className="size-3" />
           </Link>
         </div>
       </div>

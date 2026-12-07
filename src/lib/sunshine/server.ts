@@ -3,7 +3,7 @@ import { decrypt } from "@/lib/crypto";
 import { prisma } from "@/lib/db";
 import { segment, sunshineGet, SunshineError, type SunshineAuth } from "./client";
 import * as shape from "./shape";
-import type { ConversationDetail, Overview, UserDetail } from "./types";
+import type { Channel, ConversationDetail, Overview, UserDetail } from "./types";
 
 type Json = Record<string, unknown>;
 const MAX_WEBHOOK_INTEGRATIONS = 20;
@@ -12,6 +12,23 @@ const MAX_WEBHOOK_INTEGRATIONS = 20;
 export async function sunshineAuth(conn: Pick<ZendeskConnection, "id" | "subdomain">): Promise<SunshineAuth | null> {
   const cfg = await prisma.sunshineConfig.findUnique({ where: { connectionId: conn.id } });
   return cfg ? { subdomain: conn.subdomain, appId: cfg.appId, keyId: cfg.keyId, secret: decrypt(cfg.secretEnc) } : null;
+}
+
+const MAX_PAGES = 10;
+
+/** Todas as integrações (canais) do app, seguindo o cursor da API. */
+export async function listChannels(auth: SunshineAuth): Promise<Channel[]> {
+  const out: Channel[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const r: { integrations?: Json[]; meta?: { hasMore?: boolean; afterCursor?: string } } = await sunshineGet(
+      auth, "/integrations", { "page[size]": "100", ...(after ? { "page[after]": after } : {}) },
+    );
+    out.push(...(r.integrations ?? []).map(shape.channel));
+    after = r.meta?.hasMore ? (r.meta.afterCursor ?? null) : null;
+    if (!after) break;
+  }
+  return out;
 }
 
 /** Canais, switchboard e webhooks. O que falhar vira aviso, sem derrubar o resto. */
@@ -29,10 +46,7 @@ export async function overview(auth: SunshineAuth): Promise<Overview> {
 
   // sem acesso ao app não há o que mostrar: este erro sobe
   const app = await sunshineGet<{ app?: Json }>(auth);
-  const channels = await part("Canais", async () => {
-    const r = await sunshineGet<{ integrations?: Json[] }>(auth, "/integrations", { "page[size]": "100" });
-    return (r.integrations ?? []).map(shape.channel);
-  }, []);
+  const channels = await part("Canais", () => listChannels(auth), []);
 
   const switchboard = await part<Overview["switchboard"]>("Switchboard", async () => {
     const r = await sunshineGet<{ switchboards?: Json[] }>(auth, "/switchboards");

@@ -41,7 +41,7 @@ function NavTree({ base, pathname, onNavigate }: { base: string; pathname: strin
         {link(base, <><LuLayoutDashboard aria-hidden className="size-4" /> Visão geral</>)}
         {link(`${base}/history`, <><LuHistory aria-hidden className="size-4" /> Histórico</>)}
         {link(`${base}/proposals`, <><LuSparkles aria-hidden className="size-4" /> Propostas do Claude</>)}
-        {link(`${base}/messaging`, <><LuMessagesSquare aria-hidden className="size-4" /> Mensageria</>)}
+        {link(`${base}/sunshine`, <><LuMessagesSquare aria-hidden className="size-4" /> Sunshine</>)}
       </div>
       {GROUPS.map((g) => {
         const open = !closed.has(g);
