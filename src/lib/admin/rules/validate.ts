@@ -1,4 +1,4 @@
-/** Regras da Zendesk para automações (referência de Automations), conferidas antes de salvar. */
+/** Regras da Zendesk para gatilhos e automações (referências de ações e de Automations), conferidas antes de salvar. */
 import { TIME_FIELDS } from "./definitions";
 import { getActions, getConditions } from "./model";
 
@@ -11,10 +11,21 @@ function nullifies(condition: Json, action: Json): boolean {
   return condition.field === action.field;
 }
 
+/** Escrevem no ticket e só existem em macros (referência de ações, "Additional actions for macros"). */
+const MACRO_ONLY = ["comment_value", "comment_value_html", "comment_mode_is_public"];
+
+/** Ações que a Zendesk recusa em gatilhos e automações. */
+export function actionErrors(resource: string, item: Json): string[] {
+  if (resource !== "triggers" && resource !== "automations") return [];
+  const bad = [...new Set(getActions(item).map((a) => String(a.field)).filter((f) => MACRO_ONLY.includes(f)))];
+  if (!bad.length) return [];
+  return [`Gatilhos e automações não aceitam ${bad.join(", ")}: são ações de macro, e a Zendesk recusa a regra. Para avisar o cliente, use o e-mail ao solicitante (notification_user).`];
+}
+
 export function validateAutomation(item: Json): { errors: string[]; warnings: string[] } {
   const { all, any } = getConditions(item, "automations");
   const actions = getActions(item);
-  const errors: string[] = [];
+  const errors: string[] = actionErrors("automations", item);
   const warnings: string[] = [];
   const time = all.filter((c) => TIME_FIELDS.includes(String(c.field)));
   if (!time.length) errors.push("Inclua em “Atender TODAS” pelo menos uma condição de tempo (ex.: horas desde resolvido).");

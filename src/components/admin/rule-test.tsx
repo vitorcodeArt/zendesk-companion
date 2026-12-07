@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { FieldDef } from "@/lib/admin/rules/definitions";
 import { describeAction, describeCondition, fieldName, valueText } from "@/lib/admin/rules/describe";
 import { getConditions } from "@/lib/admin/rules/model";
+import { actionErrors } from "@/lib/admin/rules/validate";
 import {
   CHANGE_OPERATORS, SCENARIO_FIELDS, factKey, simulateActions, simulateRule,
   type CheckedRow, type Reply, type Scenario, type Verdict,
@@ -49,8 +50,10 @@ function RuleTest({ resource, item, onClose }: { resource: string; item: Item; o
   const [tab, setTab] = useState<"sim" | "real">("sim");
   const data = useRuleData(useAdmin().connectionId, resource);
   const name = String(item.title ?? "regra sem nome");
+  const invalid = actionErrors(resource, item);
   return (
     <Modal title={`Testar: ${name}`} onClose={onClose} wide footer={<Button variant="outline" onClick={onClose}>Fechar</Button>}>
+      {invalid.map((e) => <p key={e} role="alert" className="mb-4 rounded-lg bg-danger-bg p-3 text-sm break-words text-danger-fg">{e}</p>)}
       {resource === "triggers" && (
         <div role="tablist" aria-label="Tipo de teste" className="mb-4 flex gap-1 border-b border-line">
           {([["sim", "Simulação"], ["real", "Teste real"]] as const).map(([id, label]) => (
@@ -66,7 +69,7 @@ function RuleTest({ resource, item, onClose }: { resource: string; item: Item; o
       {data.pending ? (
         <Skeleton className="h-64 w-full" />
       ) : tab === "real" ? (
-        <RealTest item={item} scenario={scenario} definitions={data.definitions} />
+        <RealTest item={item} scenario={scenario} definitions={data.definitions} invalid={invalid.length > 0} />
       ) : (
         <Simulation resource={resource} item={item} scenario={scenario} onChange={setScenario} conditionDefs={data.definitions?.all} anyDefs={data.definitions?.any} actionDefs={data.definitions?.actions} />
       )}

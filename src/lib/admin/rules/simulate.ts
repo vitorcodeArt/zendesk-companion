@@ -139,17 +139,16 @@ export type Reply = { kind: "public" | "internal" | "email" | "webhook"; to?: st
 /** O que as ações enviam (vira balão na conversa) e o restante, que só altera o ticket. */
 export function simulateActions(item: Json, s: Scenario): { replies: Reply[]; changes: Row[] } {
   const actions = getActions(item);
-  const internal = actions.some((a) => a.field === "comment_mode_is_public" && String(a.value) === "false");
   const replies: Reply[] = [];
   const changes: Row[] = [];
   for (const row of actions) {
     const field = String(row.field ?? "");
     const message = actionMessage(row);
     const tuple = Array.isArray(row.value) ? row.value.map(String) : [];
+    // comentários são ações de macro: a regra nem seria aceita, então não aparecem na conversa
+    if (field.startsWith("comment_")) continue;
     if (message === null) {
-      if (field !== "comment_mode_is_public") changes.push(row);
-    } else if (field.startsWith("comment_value")) {
-      replies.push({ kind: internal ? "internal" : "public", body: fillPlaceholders(message, s) });
+      changes.push(row);
     } else if (field === "notification_webhook" || field === "notification_target") {
       replies.push({ kind: "webhook", to: tuple[0], body: fillPlaceholders(message, s) });
     } else {

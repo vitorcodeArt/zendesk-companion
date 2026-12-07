@@ -16,10 +16,10 @@ import { control } from "./controls";
 import { Modal } from "./overlay";
 import { adminFetch, type Item } from "./use-admin";
 
-type Props = { item: Item; scenario: Scenario; definitions?: Definitions };
+type Props = { item: Item; scenario: Scenario; definitions?: Definitions; invalid: boolean };
 
 /** Teste na instância: mostra o plano, pede confirmação e exibe o que a Zendesk fez. */
-export function RealTest({ item, scenario, definitions }: Props) {
+export function RealTest({ item, scenario, definitions, invalid }: Props) {
   const { connectionId, subdomain, readOnly } = useAdmin();
   const qc = useQueryClient();
   const [skipExternal, setSkipExternal] = useState(true);
@@ -94,7 +94,7 @@ export function RealTest({ item, scenario, definitions }: Props) {
       </div>
 
       {readOnly && <p className="text-sm text-muted">Esta conexão está em somente leitura: o teste real está desligado.</p>}
-      <Button disabled={busy || readOnly} onClick={() => setConfirming(true)}>{busy ? "Testando…" : "Rodar teste real"}</Button>
+      <Button disabled={busy || readOnly || invalid} onClick={() => setConfirming(true)}>{busy ? "Testando…" : "Rodar teste real"}</Button>
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>}
       {result && <Result result={result} />}
 

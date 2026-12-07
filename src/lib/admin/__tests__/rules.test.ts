@@ -3,7 +3,7 @@ import { changedPayload, toWriteShape } from "../rules/shape";
 import { automationDefinitions, normalizeDefinitions, withLookups } from "../rules/definitions";
 import { canRender, changeOperator, getActions, getConditions, newRow, replaceAt, setActions, setConditions } from "../rules/model";
 import { describeRule, ruleSearchText } from "../rules/describe";
-import { validateAutomation } from "../rules/validate";
+import { actionErrors, validateAutomation } from "../rules/validate";
 import { fromDayInterval, intervalErrors, toDayInterval } from "../rules/schedule";
 import { getTarget, setTarget } from "../rules/sla";
 import { joinTitle, readRestriction, splitTitle, writeRestriction } from "../rules/macro";
@@ -180,5 +180,14 @@ describe("organização de gatilhos", () => {
   });
   it("trocar a ordem das categorias envia as posições delas", () => {
     expect(buildLayout(cols, [cols[1], cols[0]]).categories).toEqual([{ id: "2", position: 0 }, { id: "1", position: 1 }]);
+  });
+});
+
+describe("ações de macro em gatilhos", () => {
+  const item = { actions: [{ field: "comment_value_html", value: "<p>Oi</p>" }, { field: "comment_mode_is_public", value: "true" }] };
+  it("são recusadas em gatilhos e automações, não em macros", () => {
+    expect(actionErrors("triggers", item)[0]).toContain("comment_value_html, comment_mode_is_public");
+    expect(actionErrors("automations", item)).toHaveLength(1);
+    expect(actionErrors("macros", item)).toEqual([]);
   });
 });

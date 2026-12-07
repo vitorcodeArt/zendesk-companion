@@ -4,6 +4,7 @@ import { zendeskFetch, zendeskJson } from "@/lib/zendesk/client";
 import { AdminHttpError, toAdminError } from "./errors";
 import { TEST_USER, planTest, readAudits, type Audit, type TestEvent, type TestOptions, type TestPlan } from "./rules/test-plan";
 import type { Scenario } from "./rules/simulate";
+import { actionErrors } from "./rules/validate";
 
 type Json = Record<string, unknown>;
 
@@ -47,6 +48,8 @@ async function remove(conn: ZendeskConnection, path: string): Promise<boolean> {
  * A cópia é removida sempre; o ticket, a menos que peçam para manter.
  */
 export async function runTest(conn: ZendeskConnection, input: TestInput): Promise<{ result: TestResult; plan: TestPlan }> {
+  const [invalid] = actionErrors("triggers", input.trigger);
+  if (invalid) throw new AdminHttpError(400, invalid);
   const tag = `zc_teste_${randomBytes(5).toString("hex")}`;
   const plan = planTest(input.trigger, input.scenario, tag, input.options);
   const customer = await testUserId(conn);

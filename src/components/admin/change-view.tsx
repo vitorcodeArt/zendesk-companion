@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { actionMessage, diffRows, hiddenKeys, type Block } from "@/lib/admin/rules/blocks";
 import { describeAction, describeCondition } from "@/lib/admin/rules/describe";
 import { getActions, getConditions, hasActions, hasConditions, type Row } from "@/lib/admin/rules/model";
+import { actionErrors } from "@/lib/admin/rules/validate";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
 import { DiffView } from "./diff-view";
@@ -22,6 +23,7 @@ export function ChangeView({ resource, before, after, beforeLabel, afterLabel }:
   if (!data.isRule || (!before && !after)) return json;
   return (
     <div className="space-y-2">
+      {after && actionErrors(resource, after).map((e) => <p key={e} role="alert" className="rounded-lg bg-danger-bg p-3 text-sm break-words text-danger-fg">{e}</p>)}
       <div role="group" aria-label="Forma de ver a mudança" className="inline-flex gap-1 rounded-lg bg-surface-2 p-1">
         {([["blocks", "Blocos"], ["json", "JSON"]] as const).map(([value, label]) => (
           <button

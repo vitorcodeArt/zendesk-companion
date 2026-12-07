@@ -178,7 +178,8 @@ function registerProposeTool(server: McpServer, ctx: ToolCtx) {
       title: "Propor mudança de configuração",
       description:
         "Registra uma PROPOSTA de criação, edição ou exclusão. ISTO NÃO ALTERA A ZENDESK: o usuário revisa o diff no app e escolhe Aplicar ou Rejeitar. " +
-        "Leia o item com admin_get antes, envie em payload só o que muda e explique o motivo em reason. Nunca inclua senhas nem segredos.",
+        "Leia o item com admin_get antes, envie em payload só o que muda e explique o motivo em reason. Nunca inclua senhas nem segredos. " +
+        "Gatilhos e automações não aceitam comment_value, comment_value_html nem comment_mode_is_public (são ações de macro).",
       inputSchema: adminSchemas.propose,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

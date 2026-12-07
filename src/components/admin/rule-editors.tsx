@@ -9,7 +9,7 @@ import { joinTitle, readRestriction, splitTitle, writeRestriction, type Restrict
 import { getActions, getConditions, removeAt, replaceAt, setActions, setConditions } from "@/lib/admin/rules/model";
 import { DAYS, fromDayInterval, intervalErrors, toDayInterval, type Interval } from "@/lib/admin/rules/schedule";
 import { GROUP_SLA_METRICS, PRIORITIES, SLA_METRICS, getTarget, setTarget, type Metric } from "@/lib/admin/rules/sla";
-import { validateAutomation } from "@/lib/admin/rules/validate";
+import { actionErrors, validateAutomation } from "@/lib/admin/rules/validate";
 import { describeRule } from "@/lib/admin/rules/describe";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
@@ -34,6 +34,7 @@ export const HANDLED_FIELDS: Record<string, string[]> = { macros: ["title"], sch
 /** Erros que impedem salvar (a aba JSON continua livre para corrigir). */
 export function blockingErrors(resource: string, draft: Item): string[] {
   if (resource === "automations") return validateAutomation(draft).errors;
+  if (resource === "triggers") return actionErrors(resource, draft);
   if (resource === "schedules") {
     const holidays = (draft.holidays ?? []) as { name?: string; start_date?: string; end_date?: string }[];
     const bad = holidays.some((h) => !h.name || !h.start_date || !h.end_date || h.end_date < h.start_date);
@@ -408,6 +409,7 @@ export function RuleEditor(props: EditorProps) {
       {(resource === "triggers" || resource === "automations" || resource === "macros") && <Actions {...common} />}
 
       {resource === "automations" && <Notices {...validateAutomation(draft)} />}
+      {resource === "triggers" && <Notices errors={actionErrors(resource, draft)} warnings={[]} />}
       {resource === "views" && <ViewOutput {...common} />}
       {(resource === "views" || resource === "macros") && <Restriction {...props} groups={data.groups} />}
       {resource === "views" && <ViewPreview draft={draft} />}

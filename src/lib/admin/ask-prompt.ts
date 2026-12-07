@@ -102,6 +102,9 @@ export async function buildAdminPrompt(
     const actions = definitions.actions.map((f) => `- ${f.field}: ${f.title}`);
     if (conditions.length) out.push("## Condições disponíveis", ...conditions.slice(0, 150), "");
     if (actions.length) out.push("## Ações disponíveis", ...actions.slice(0, 150), "");
+    if (def.key === "triggers" || def.key === "automations") {
+      out.push("Use só as ações da lista acima. comment_value, comment_value_html e comment_mode_is_public são de macro e a Zendesk recusa em gatilhos e automações.", "");
+    }
   }
   const refs = await references(conn, def.key);
   if (hasDefinitions(def.key)) {

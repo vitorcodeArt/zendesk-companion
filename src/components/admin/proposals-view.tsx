@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { actionErrors } from "@/lib/admin/rules/validate";
 import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { ChangeView } from "./change-view";
@@ -117,7 +118,7 @@ export function ProposalsView() {
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {p.after && canTestRule(p.resource) && <span className="mr-auto"><RuleTestButton resource={p.resource} item={p.after} /></span>}
                   <Button variant="outline" disabled={busy !== null} onClick={() => reject(p)}>Rejeitar</Button>
-                  <Button disabled={busy !== null || readOnly} onClick={() => apply(p)}>Aplicar</Button>
+                  <Button disabled={busy !== null || readOnly || (p.after !== null && actionErrors(p.resource, p.after).length > 0)} onClick={() => apply(p)}>Aplicar</Button>
                 </div>
               )}
             </li>

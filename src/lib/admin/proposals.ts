@@ -11,6 +11,7 @@ import { stableStringify } from "./diff";
 import { AdminHttpError, toAdminError } from "./errors";
 import { getResource, type ResourceDef } from "./resources";
 import { changedPayload, toWriteShape } from "./rules/shape";
+import { actionErrors } from "./rules/validate";
 import { createResource, deleteResource, readyResource, updateResource, type WriteCtx } from "./write";
 
 type Json = Record<string, unknown>;
@@ -65,6 +66,9 @@ export async function createProposal(
       if (stableStringify(after) === stableStringify(before)) throw new AdminHttpError(400, "A proposta não muda nada no item atual.");
     }
   }
+  // recusa já aqui o que a Zendesk recusaria no Aplicar, para o Claude corrigir na hora
+  const [invalid] = after ? actionErrors(def.key, after) : [];
+  if (invalid) throw new AdminHttpError(400, invalid);
   return prisma.adminProposal.create({
     data: {
       connectionId: conn.id, userId, resource: def.key, resourceId: input.id && input.action !== "create" ? input.id : null,

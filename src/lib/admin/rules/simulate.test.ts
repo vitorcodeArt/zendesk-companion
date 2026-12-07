@@ -54,10 +54,10 @@ describe("simulateRule", () => {
 describe("ações", () => {
   const s: Scenario = { ...base, facts: { requester_name: "Ana Souza", ticket_id: "42" } };
 
-  it("separa o que é enviado do que só muda o ticket", () => {
-    const item = { actions: [{ field: "comment_mode_is_public", value: "false" }, { field: "comment_value", value: "Oi {{ticket.requester.first_name}}, #{{ ticket.id }} {{ticket.url}}" }, { field: "status", value: "pending" }] };
+  it("separa o que é enviado do que só muda o ticket, ignorando comentários (ações de macro)", () => {
+    const item = { actions: [{ field: "comment_value", value: "Oi" }, { field: "notification_user", value: ["requester_id", "#{{ ticket.id }}", "Oi {{ticket.requester.first_name}} {{ticket.url}}"] }, { field: "status", value: "pending" }] };
     expect(simulateActions(item, s)).toEqual({
-      replies: [{ kind: "internal", body: "Oi Ana, #42 {{ticket.url}}" }],
+      replies: [{ kind: "email", to: "requester_id", subject: "#42", body: "Oi Ana {{ticket.url}}" }],
       changes: [{ field: "status", value: "pending" }],
     });
   });
