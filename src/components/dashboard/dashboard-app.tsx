@@ -32,6 +32,7 @@ export function DashboardApp({ user }: { user: { name: string; email: string } }
   const [sort, setSort] = useState<SortKey>("score");
   const [tab, setTab] = useState<MobileTab>("list");
   const [drawer, setDrawer] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [importing, startImport] = useTransition();
   const [importError, setImportError] = useState<string | null>(null);
 
@@ -143,6 +144,7 @@ export function DashboardApp({ user }: { user: { name: string; email: string } }
       ) : (
         <main className="flex min-h-0 flex-1 gap-4 px-4 pb-4">
           <section
+            inert={expanded}
             aria-label="Lista de tickets"
             className={cn(panel, "w-full flex-none md:w-[360px] xl:w-[400px]", tab === "list" ? "block" : "max-md:hidden")}
           >
@@ -168,6 +170,7 @@ export function DashboardApp({ user }: { user: { name: string; email: string } }
           </section>
 
           <section
+            inert={expanded}
             aria-label="Detalhe do ticket"
             className={cn(panel, "min-w-0 flex-1", tab === "ticket" ? "block" : "max-md:hidden")}
           >
@@ -181,18 +184,33 @@ export function DashboardApp({ user }: { user: { name: string; email: string } }
             />
           </section>
 
-          {drawer && (
-            <div aria-hidden className="fixed inset-0 z-30 hidden bg-black/40 md:block xl:hidden" onClick={() => setDrawer(false)} />
+          {(drawer || expanded) && (
+            <div
+              aria-hidden
+              className={cn("fixed inset-0 z-30 hidden bg-black/40 md:block", !expanded && "xl:hidden")}
+              onClick={() => (expanded ? setExpanded(false) : setDrawer(false))}
+            />
           )}
+          {/* O mesmo elemento muda de tamanho: o que foi digitado não se perde ao ampliar. */}
           <aside
             aria-label="Claude"
+            role={expanded ? "dialog" : undefined}
+            aria-modal={expanded || undefined}
+            onKeyDown={(e) => {
+              // eventos de diálogos abertos por cima (portal) não fecham a visão ampliada
+              if (expanded && e.key === "Escape" && e.currentTarget.contains(e.target as Node)) setExpanded(false);
+            }}
             className={cn(
               panel,
               "flex-col border-line",
-              tab === "claude" ? "max-md:block max-md:w-full" : "max-md:hidden",
-              drawer ? "md:flex" : "md:hidden",
-              "md:fixed md:inset-y-0 md:right-0 md:z-40 md:w-[420px] md:rounded-none md:shadow-xl",
-              "xl:static xl:z-auto xl:flex xl:w-[380px] xl:flex-none xl:rounded-xl xl:shadow-none",
+              expanded
+                ? "fixed inset-2 z-40 flex !overflow-hidden shadow-xl md:inset-6"
+                : [
+                    tab === "claude" ? "max-md:block max-md:w-full" : "max-md:hidden",
+                    drawer ? "md:flex" : "md:hidden",
+                    "md:fixed md:inset-y-0 md:right-0 md:z-40 md:w-[420px] md:rounded-none md:shadow-xl",
+                    "xl:static xl:z-auto xl:flex xl:w-[380px] xl:flex-none xl:rounded-xl xl:shadow-none",
+                  ],
             )}
           >
             <ClaudePanel
@@ -201,6 +219,8 @@ export function DashboardApp({ user }: { user: { name: string; email: string } }
               detail={detailQuery.data}
               rules={rules}
               now={now}
+              expanded={expanded}
+              onExpand={setExpanded}
               onClose={() => setDrawer(false)}
             />
           </aside>

@@ -104,24 +104,28 @@ export function HistorySection({ comments, now }: { comments: TicketComment[]; n
         <span className="font-normal text-muted">({comments.length})</span>
         <Icon aria-hidden className="size-4" />
       </Button>
-      {open && (
-        <ul id="hist-body" className="space-y-2">
-          {comments.length === 0 && <li className="text-sm text-muted">Sem comentários.</li>}
-          {comments.map((c) => (
-            <li
-              key={c.id}
-              className={cn("space-y-1 rounded-lg border p-3", c.isPublic ? "border-line bg-surface" : "border-transparent bg-warning-bg")}
-            >
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                <span className="font-semibold text-text">{c.authorName}</span>
-                {!c.isPublic && <Badge tone="warning">Nota interna</Badge>}
-                <span title={new Date(c.createdAt).toLocaleString("pt-BR")}>{relativeTime(c.createdAt, now)}</span>
-              </div>
-              <p className="text-sm whitespace-pre-wrap break-words text-text">{c.body || "(sem texto)"}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      {open && <CommentList id="hist-body" comments={comments} now={now} />}
     </section>
+  );
+}
+
+export function CommentList({ id, comments, now }: { id?: string; comments: TicketComment[]; now: number }) {
+  return (
+    <ul id={id} className="space-y-2">
+      {comments.length === 0 && <li className="text-sm text-muted">Sem comentários.</li>}
+      {comments.map((c) => (
+        <li
+          key={c.id}
+          className={cn("space-y-1 rounded-lg border p-3", c.isPublic ? "border-line bg-surface" : "border-transparent bg-warning-bg")}
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span className="font-semibold text-text">{c.authorName}</span>
+            {!c.isPublic && <Badge tone="warning">Nota interna</Badge>}
+            <span title={new Date(c.createdAt).toLocaleString("pt-BR")}>{relativeTime(c.createdAt, now)}</span>
+          </div>
+          <p className="text-sm whitespace-pre-wrap break-words text-text">{c.body || "(sem texto)"}</p>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LuCheck, LuClipboardCopy, LuExternalLink, LuLoaderCircle, LuSparkles, LuX } from "react-icons/lu";
+import { LuCheck, LuClipboardCopy, LuExternalLink, LuLoaderCircle, LuMaximize2, LuMinimize2, LuSparkles, LuX } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import { ClaudeDrafts } from "./claude-drafts";
 import { ClientSection } from "./client-section";
+import { CommentList } from "./detail-sections";
 import { useClientLink } from "./use-client-link";
 import { buildClaudePrompt, TASK_LABELS, type ClaudeTask } from "@/lib/claude/prompt";
 import type { AdherenceRules } from "@/lib/dashboard/derive";
@@ -49,6 +50,8 @@ export function ClaudePanel({
   detail,
   rules,
   now,
+  expanded,
+  onExpand,
   onClose,
 }: {
   ticket: NormalizedTicket | null;
@@ -56,6 +59,9 @@ export function ClaudePanel({
   detail: TicketDetailResponse | undefined;
   rules: AdherenceRules;
   now: number;
+  /** Visão ampliada: histórico de um lado, Claude do outro. */
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -119,9 +125,16 @@ export function ClaudePanel({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm leading-tight font-bold text-text">Claude</h2>
-          <p className="text-xs text-muted">Assistente do ticket</p>
+          <p className="truncate text-xs text-muted">{expanded && ticket ? `#${ticket.id} · ${ticket.subject}` : "Assistente do ticket"}</p>
         </div>
-        <Button variant="ghost" size="sm" className="md:min-w-9 xl:hidden" aria-label="Fechar painel do Claude" onClick={onClose}>
+        <Button
+          variant="ghost" size="sm" className="hidden md:inline-flex md:min-w-9" disabled={!ticket}
+          aria-label={expanded ? "Reduzir painel do Claude" : "Ampliar painel do Claude"}
+          title={expanded ? "Reduzir (Esc)" : "Ampliar"} onClick={() => onExpand(!expanded)}
+        >
+          {expanded ? <LuMinimize2 aria-hidden className="size-4" /> : <LuMaximize2 aria-hidden className="size-4" />}
+        </Button>
+        <Button variant="ghost" size="sm" className={cn("md:min-w-9 xl:hidden", expanded && "hidden")} aria-label="Fechar painel do Claude" onClick={onClose}>
           <LuX aria-hidden className="size-4" />
         </Button>
       </div>
@@ -129,7 +142,14 @@ export function ClaudePanel({
       {!ticket ? (
         <p className="p-4 text-sm text-muted">Selecione um ticket para usar o Claude com o contexto dele.</p>
       ) : (
-        <div className="flex flex-col gap-4 p-4">
+        <div className={cn(expanded && "grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2")}>
+        {expanded && (
+          <section aria-label="Histórico do ticket" className="hidden min-h-0 space-y-3 overflow-y-auto border-r border-line p-4 lg:block">
+            <h3 className="text-sm font-bold text-text">Histórico recente{detail ? ` (${detail.comments.length})` : ""}</h3>
+            {detail ? <CommentList comments={detail.comments} now={now} /> : <p className="text-sm text-muted">Carregando…</p>}
+          </section>
+        )}
+        <div className={cn("flex flex-col gap-4 p-4", expanded && "min-h-0 overflow-y-auto")}>
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
             Contexto:
             {[`#${ticket.id}`, `${noteCount} ${noteCount === 1 ? "nota" : "notas"}`, "histórico", "SLA"].map((c, i) => (
@@ -245,6 +265,7 @@ export function ClaudePanel({
               </div>
             </div>
           </section>
+        </div>
         </div>
       )}
     </>
