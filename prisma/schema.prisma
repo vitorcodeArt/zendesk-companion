@@ -309,6 +309,8 @@ model AdminProposal {
   // o que será enviado ao aplicar
   payload      Json?
   reason       String
+  // ticket que originou o pedido (opcional)
+  ticketId     String?
   status       ProposalStatus    @default(PENDING)
   error        String?
   createdAt    DateTime          @default(now())

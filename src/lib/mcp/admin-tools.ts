@@ -38,6 +38,7 @@ export const adminSchemas = {
     id: itemId.optional().describe("Obrigatório em update e delete."),
     payload: z.record(z.string(), z.unknown()).optional().describe("Em update, só os campos que mudam, no formato devolvido por admin_get (listas são substituídas por inteiro)."),
     reason: z.string().trim().min(5, "explique o motivo").max(1000),
+    ticketId: z.string().trim().regex(/^\d{1,12}$/).optional().describe("Número do ticket que originou o pedido, se houver."),
   },
 };
 
@@ -198,7 +199,7 @@ export async function adminAudit(ctx: ToolCtx, input: { connection: string; kind
 
 export async function adminProposeChange(
   ctx: ToolCtx,
-  input: { connection: string; resource: string; action: "create" | "update" | "delete"; id?: string; payload?: Json; reason: string },
+  input: { connection: string; resource: string; action: "create" | "update" | "delete"; id?: string; payload?: Json; reason: string; ticketId?: string },
 ): Promise<ToolOutput> {
   requireScope(ctx, "admin:propose");
   return withAdmin(ctx, input.connection, async (conn) => {
