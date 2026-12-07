@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
 import { control } from "./controls";
 import { Modal } from "./overlay";
+import { Bubble } from "./rule-test-bubble";
+import { RealTest } from "./rule-test-real";
 import { adminFetch, type Item } from "./use-admin";
 import { useRuleData } from "./use-rules";
 
@@ -32,22 +34,39 @@ export function RuleTestButton({ resource, item }: { resource: string; item: Ite
   );
 }
 
+const FIRST_MESSAGE = "Olá, preciso de ajuda.";
+
 const start = (resource: string): Scenario => ({
   update: resource === "automations" ? "Change" : "Create",
   facts: { subject: "Preciso de ajuda", requester_name: "Cliente Teste", requester_role: "end-user" },
   previous: {},
-  message: "Olá, preciso de ajuda.",
+  message: resource === "automations" ? "" : FIRST_MESSAGE,
   messagePublic: true,
 });
 
 function RuleTest({ resource, item, onClose }: { resource: string; item: Item; onClose: () => void }) {
   const [scenario, setScenario] = useState(() => start(resource));
+  const [tab, setTab] = useState<"sim" | "real">("sim");
   const data = useRuleData(useAdmin().connectionId, resource);
   const name = String(item.title ?? "regra sem nome");
   return (
     <Modal title={`Testar: ${name}`} onClose={onClose} wide footer={<Button variant="outline" onClick={onClose}>Fechar</Button>}>
+      {resource === "triggers" && (
+        <div role="tablist" aria-label="Tipo de teste" className="mb-4 flex gap-1 border-b border-line">
+          {([["sim", "Simulação"], ["real", "Teste real"]] as const).map(([id, label]) => (
+            <button
+              key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+              className={cn("-mb-px min-h-11 border-b-2 px-3 text-sm focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none", tab === id ? "border-primary font-semibold" : "border-transparent text-muted")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {data.pending ? (
         <Skeleton className="h-64 w-full" />
+      ) : tab === "real" ? (
+        <RealTest item={item} scenario={scenario} definitions={data.definitions} />
       ) : (
         <Simulation resource={resource} item={item} scenario={scenario} onChange={setScenario} conditionDefs={data.definitions?.all} anyDefs={data.definitions?.any} actionDefs={data.definitions?.actions} />
       )}
@@ -93,7 +112,8 @@ function Simulation({ resource, item, scenario, onChange, conditionDefs, anyDefs
           <div className="flex flex-wrap gap-4 text-sm">
             {([["Create", "O cliente abre um ticket"], ["Change", "O ticket é atualizado"]] as const).map(([value, label]) => (
               <label key={value} className="flex min-h-9 items-center gap-2">
-                <input type="radio" name="update" className="size-4 accent-[#4C5FD5]" checked={scenario.update === value} onChange={() => set({ update: value })} /> {label}
+                <input type="radio" name="update" className="size-4 accent-[#4C5FD5]" checked={scenario.update === value} // numa atualização, a fala de abertura do cliente não faz sentido como comentário
+                  onChange={() => set({ update: value, message: value === "Change" && scenario.message === FIRST_MESSAGE ? "" : value === "Create" && !scenario.message ? FIRST_MESSAGE : scenario.message })} /> {label}
               </label>
             ))}
           </div>
@@ -154,18 +174,6 @@ function replyTitle(r: Reply, defs?: FieldDef[]) {
   const field = r.kind === "webhook" ? "notification_webhook" : "notification_user";
   const to = r.to ? valueText(field, r.to, defs?.find((d) => d.field === field)) : "";
   return r.kind === "webhook" ? `Chamada ao webhook ${to}` : `E-mail para ${to}`;
-}
-
-export function Bubble({ who, body, subject, side, kind }: { who: string; body: string; subject?: string; side: "left" | "right"; kind?: Reply["kind"] }) {
-  return (
-    <div className={cn("flex", side === "right" && "justify-end")}>
-      <div className={cn("max-w-[85%] rounded-xl border border-line px-3 py-2 text-sm", side === "left" ? "bg-surface" : kind === "internal" ? "bg-warning-bg" : "bg-info-bg")}>
-        <p className="text-xs font-semibold text-muted">{who}</p>
-        {subject && <p className="font-semibold break-words">{subject}</p>}
-        <p className={cn("max-h-60 overflow-y-auto break-words whitespace-pre-wrap", kind === "webhook" && "font-mono text-xs break-all")}>{body}</p>
-      </div>
-    </div>
-  );
 }
 
 const VERDICTS: Record<Verdict, { text: string; cls: string }> = {
