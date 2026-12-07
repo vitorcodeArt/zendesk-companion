@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LuCircleCheck, LuCircleHelp, LuCircleX, LuFlaskConical } from "react-icons/lu";
+import { LuFlaskConical } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { FieldDef } from "@/lib/admin/rules/definitions";
@@ -11,7 +11,7 @@ import { actionErrors } from "@/lib/admin/rules/validate";
 import { FIRST_MESSAGE, autoScenario } from "@/lib/admin/rules/auto-scenario";
 import {
   CHANGE_OPERATORS, SCENARIO_FIELDS, factKey, simulateActions, simulateRule,
-  type CheckedRow, type Reply, type Scenario, type Verdict,
+  type Reply, type Scenario, type Verdict,
 } from "@/lib/admin/rules/simulate";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
@@ -19,6 +19,7 @@ import { control } from "./controls";
 import { Modal } from "./overlay";
 import { Bubble } from "./rule-test-bubble";
 import { RealTest } from "./rule-test-real";
+import { Checks } from "./rule-test-checks";
 import { adminFetch, type Item } from "./use-admin";
 import { useRuleData } from "./use-rules";
 
@@ -184,33 +185,6 @@ function VerdictBanner({ verdict, inactive }: { verdict: Verdict; inactive: bool
       {VERDICTS[verdict].text}
       {inactive && " Atenção: a regra está inativa, então na Zendesk ela não roda."}
     </p>
-  );
-}
-
-const OUTCOMES = {
-  pass: { Icon: LuCircleCheck, label: "Passa", cls: "text-success-fg" },
-  fail: { Icon: LuCircleX, label: "Não passa", cls: "text-danger-fg" },
-  unknown: { Icon: LuCircleHelp, label: "?", cls: "text-warning-fg" },
-} as const;
-
-function Checks({ title, rows, text }: { title: string; rows: CheckedRow[]; text: (r: CheckedRow) => string }) {
-  if (!rows.length) return null;
-  return (
-    <div className="space-y-1">
-      <h4 className="text-xs font-semibold text-muted">{title}</h4>
-      <ul className="space-y-1">
-        {rows.map((r, i) => {
-          const { Icon, label, cls } = OUTCOMES[r.outcome];
-          return (
-            <li key={i} className="flex items-start gap-2 text-sm">
-              <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", cls)} />
-              <span className="sr-only">{label}:</span>
-              <span className="min-w-0 break-words first-letter:uppercase">{text(r)}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }
 

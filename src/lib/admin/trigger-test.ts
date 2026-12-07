@@ -4,6 +4,7 @@ import { zendeskFetch, zendeskJson } from "@/lib/zendesk/client";
 import { AdminHttpError, toAdminError } from "./errors";
 import { TEST_USER, planTest, readAudits, type Audit, type TestEvent, type TestOptions, type TestPlan } from "./rules/test-plan";
 import type { Scenario } from "./rules/simulate";
+import type { SentTest } from "./rules/test-report";
 import { actionErrors } from "./rules/validate";
 import { getActions } from "./rules/model";
 
@@ -19,7 +20,12 @@ export type TestResult = {
   /** O que não deu para apagar. */
   leftovers: string[];
   error: string | null;
+  /** O que foi enviado e como o ticket ficou, para diagnosticar. */
+  sent: SentTest;
+  ticket: Json | null;
 };
+
+const SNAPSHOT = ["id", "status", "custom_status_id", "priority", "type", "tags", "via", "group_id", "assignee_id", "brand_id", "ticket_form_id", "custom_fields", "is_public"];
 
 export type StepId = "user" | "copy" | "create" | "update" | "read" | "cleanup";
 export type Progress =
@@ -79,10 +85,12 @@ export async function runTest(conn: ZendeskConnection, input: TestInput, onProgr
   const { trigger } = await zendeskJson<{ trigger: { id: number } }>(conn, "/api/v2/triggers", send("POST", { trigger: plan.trigger }));
   done(`#${trigger.id} ${String(plan.trigger.title)}`);
 
-  const result: TestResult = { fired: false, events: [], ticketId: null, ticketKept: false, tag, leftovers: [], error: null };
+  const result: TestResult = { fired: false, events: [], ticketId: null, ticketKept: false, tag, leftovers: [], error: null, ticket: null,
+    sent: { trigger: plan.trigger, create: plan.create, update: plan.update, removedConditions: plan.removedConditions, skippedActions: plan.skippedActions } };
   try {
     const read = async (ticketId: number) => {
-      const { ticket } = await zendeskJson<{ ticket: { tags?: string[] } }>(conn, `/api/v2/tickets/${ticketId}`);
+      const { ticket } = await zendeskJson<{ ticket: Json & { tags?: string[] } }>(conn, `/api/v2/tickets/${ticketId}`);
+      result.ticket = Object.fromEntries(SNAPSHOT.filter((k) => k in ticket).map((k) => [k, ticket[k]]));
       const { audits = [] } = await zendeskJson<{ audits?: Audit[] }>(conn, `/api/v2/tickets/${ticketId}/audits`);
       result.events = readAudits(audits, String(trigger.id), String(customer));
       result.fired = Boolean(ticket.tags?.includes(plan.markerTag)) || result.events.some((e) => e.fromCopy);

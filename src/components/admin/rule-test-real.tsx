@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { LuCircle, LuCircleCheck, LuCircleX, LuLoaderCircle, LuPlay, LuTriangleAlert } from "react-icons/lu";
+import { LuCircle, LuCircleCheck, LuCircleX, LuCopy, LuLoaderCircle, LuPlay, LuTriangleAlert } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import type { Definitions } from "@/lib/admin/rules/definitions";
 import { describeAction, describeCondition, fieldName } from "@/lib/admin/rules/describe";
@@ -10,10 +10,12 @@ import type { Scenario } from "@/lib/admin/rules/simulate";
 import { TEST_USER, planTest, type TestEvent } from "@/lib/admin/rules/test-plan";
 import type { Progress, StepId, TestResult } from "@/lib/admin/trigger-test";
 import { updateAuthor } from "@/lib/admin/rules/auto-scenario";
+import { buildReport, diagnose } from "@/lib/admin/rules/test-report";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
 import { Bubble } from "./rule-test-bubble";
 import { control } from "./controls";
+import { Checks } from "./rule-test-checks";
 import { Modal } from "./overlay";
 import type { Item } from "./use-admin";
 
@@ -144,6 +146,12 @@ export function RealTest({ item, scenario, definitions, invalid }: Props) {
       )}
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>}
       {(events.length > 0 || result) && <Result events={events} result={result} />}
+      {result && (
+        <Diagnosis
+          result={result} scenario={scenario} definitions={definitions} title={String(item.title ?? "")}
+          steps={list.map(([id, label]) => ({ label, ...steps[id] }))}
+        />
+      )}
 
       {confirming && (
         <Modal
@@ -243,6 +251,46 @@ function Result({ events, result }: { events: TestEvent[]; result: TestResult | 
           Abrir o ticket de teste #{result.ticketId}
         </a>
       )}
+    </section>
+  );
+}
+
+/** Quando não dispara, mostra qual condição o ticket não cumpriu; o relatório serve para pedir ajuda. */
+function Diagnosis({ result, scenario, definitions, title, steps }: {
+  result: TestResult; scenario: Scenario; definitions?: Definitions; title: string; steps: { label: string; status?: string; detail?: string }[];
+}) {
+  const { subdomain } = useAdmin();
+  const [copied, setCopied] = useState(false);
+  const report = buildReport({ title, subdomain, scenario, steps, defs: definitions, fired: result.fired, error: result.error, sent: result.sent, ticket: result.ticket, events: result.events });
+  const checks = !result.fired && result.ticket ? diagnose(result.sent, result.ticket, scenario) : null;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <section aria-label="Diagnóstico" className="space-y-3">
+      {checks && (
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <h3 className="text-sm font-bold">Por que pode não ter disparado</h3>
+          <p className="text-xs text-muted">Condições da cópia comparadas com o ticket criado. É uma estimativa do app; a Zendesk não informa o motivo.</p>
+          <Checks title="Todas precisam passar" rows={checks.all} text={(r) => describeCondition(r.row, definitions?.all)} />
+          <Checks title="Pelo menos uma precisa passar" rows={checks.any} text={(r) => describeCondition(r.row, definitions?.any)} />
+          {checks.verdict === "fires" && <p className="text-sm">Pelo app todas passam: a causa deve ser algo que ele não enxerga, como a ordem dos gatilhos.</p>}
+        </div>
+      )}
+      <Button variant="outline" onClick={copy}>
+        <LuCopy aria-hidden className="size-4" /> {copied ? "Relatório copiado" : "Copiar relatório"}
+      </Button>
+      <details>
+        <summary className="cursor-pointer text-xs text-muted">Ver o texto do relatório</summary>
+        <textarea readOnly aria-label="Relatório do teste" rows={12} value={report} className={cn(control, "mt-1 py-2 font-mono !text-xs")} />
+      </details>
     </section>
   );
 }

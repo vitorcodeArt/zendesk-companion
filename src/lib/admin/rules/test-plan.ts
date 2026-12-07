@@ -2,6 +2,7 @@
  * Teste real de um gatilho: o que será criado (cópia + ticket) e como ler o resultado. Funções puras,
  * usadas pela tela (prévia) e pelo servidor (execução).
  */
+import { updateAuthor } from "./auto-scenario";
 import { getActions, getConditions, type Row } from "./model";
 import { checkCondition, type Scenario } from "./simulate";
 
@@ -14,7 +15,7 @@ const API_VIA = "5";
 const CHANNEL_FIELDS = ["via_id", "current_via_id"];
 const TICKET_FIELDS = ["status", "priority", "type", "group_id", "assignee_id", "brand_id", "ticket_form_id", "custom_status_id"];
 /** Condições que o cenário reproduz sem precisar de um campo do ticket. */
-const BY_SCENARIO = [...CHANNEL_FIELDS, "current_tags", "update_type", "comment_is_public", "comment_includes_word", "subject_includes_word", "description_includes_word", "requester_role", "role"];
+const BY_SCENARIO = [...CHANNEL_FIELDS, "current_tags", "update_type", "comment_is_public", "comment_includes_word", "subject_includes_word", "description_includes_word", "requester_role"];
 
 export type TestOptions = {
   /** Deixa de fora e-mails e webhooks que alcançam alguém além do cliente de teste. */
@@ -108,7 +109,8 @@ export function planTest(item: Json, s: Scenario, tag: string, options: TestOpti
     if (!Object.keys(update).length) update.comment = { body: "Atualização de teste.", public: false };
   }
 
-  const notReproduced = [...used].filter((f) => !fields.includes(f) && !BY_SCENARIO.includes(f));
+  // "usuário atual" é quem faz a requisição (a sua conta, de agente), mesmo com o comentário em nome do cliente
+  const notReproduced = [...used].filter((f) => !fields.includes(f) && !BY_SCENARIO.includes(f) && !(f === "role" && updateAuthor(item) === "agent"));
   return { trigger, create, update, removedConditions, skippedActions, notReproduced, markerTag };
 }
 
