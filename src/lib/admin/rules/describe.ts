@@ -8,7 +8,7 @@ const NOUN_ONLY = (label: string) => label.replace(/^(o|a|os|as) /, "");
 
 const find = (defs: FieldDef[] | undefined, field: string) => defs?.find((d) => d.field === field);
 
-function valueText(field: string, value: unknown, def: FieldDef | undefined): string {
+export function valueText(field: string, value: unknown, def: FieldDef | undefined): string {
   if (Array.isArray(value)) return value.map((v) => valueText(field, v, def)).join(", ");
   const s = value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
   const own = VALUE_LABELS[field]?.[s];
@@ -19,6 +19,12 @@ function valueText(field: string, value: unknown, def: FieldDef | undefined): st
 }
 
 const fieldText = (field: string, def: FieldDef | undefined) => FIELD_LABELS[field] ?? `“${def?.title ?? field}”`;
+
+/** Nome do campo para um rótulo de formulário (sem o artigo). */
+export function fieldName(field: string, def?: FieldDef): string {
+  const name = FIELD_LABELS[field] ? NOUN_ONLY(FIELD_LABELS[field]) : (def?.title ?? field);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
 
 export function describeCondition(row: Row, defs?: FieldDef[]): string {
   const field = String(row?.field ?? "?");

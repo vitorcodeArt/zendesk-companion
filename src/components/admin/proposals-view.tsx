@@ -11,6 +11,7 @@ import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { ChangeView } from "./change-view";
 import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
+import { RuleTestButton, canTestRule } from "./rule-test";
 import { adminFetch, type Item } from "./use-admin";
 
 type Proposal = {
@@ -113,7 +114,8 @@ export function ProposalsView() {
                 <ChangeView resource={p.resource} before={p.before} after={p.after} beforeLabel="Atual" afterLabel="Proposto" />
               </details>
               {p.status === "PENDING" && (
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {p.after && canTestRule(p.resource) && <span className="mr-auto"><RuleTestButton resource={p.resource} item={p.after} /></span>}
                   <Button variant="outline" disabled={busy !== null} onClick={() => reject(p)}>Rejeitar</Button>
                   <Button disabled={busy !== null || readOnly} onClick={() => apply(p)}>Aplicar</Button>
                 </div>

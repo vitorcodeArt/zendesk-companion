@@ -9,6 +9,7 @@ import { AskClaude } from "./ask-claude";
 import { cn } from "@/lib/utils";
 import { Drawer } from "./overlay";
 import { ResourceEditor, blockingErrors, hasWideEditor } from "./resource-editor";
+import { RuleTestButton, canTestRule } from "./rule-test";
 import { HANDLED_FIELDS } from "./rule-editors";
 import type { RuleData } from "./use-rules";
 import { getByPath, type Item } from "./use-admin";
@@ -106,9 +107,10 @@ export function ResourceDrawer({
           ))}
         </div>
 
-        {mode === "edit" && canAskClaude(def.key) && (
-          <div className="flex justify-end">
-            <AskClaude resource={def.key} id={String(initial[def.idKey])} name={title} />
+        {(canTestRule(def.key) || (mode === "edit" && canAskClaude(def.key))) && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {canTestRule(def.key) && !jsonError && <RuleTestButton resource={def.key} item={draft} />}
+            {mode === "edit" && canAskClaude(def.key) && <AskClaude resource={def.key} id={String(initial[def.idKey])} name={title} />}
           </div>
         )}
 
