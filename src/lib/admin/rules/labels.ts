@@ -26,6 +26,7 @@ export const VALUE_LABELS: Record<string, Record<string, string>> = {
   status: { new: "Novo", open: "Aberto", pending: "Pendente", hold: "Em espera", solved: "Resolvido", closed: "Fechado" },
   priority: { low: "Baixa", normal: "Normal", high: "Alta", urgent: "Urgente" },
   update_type: { Create: "criado", Change: "atualizado" },
+  ticket_is_public: { public: "pública", private: "privada" },
   comment_is_public: { true: "público", false: "interno", requester_can_see_comment: "visível ao solicitante", not_relevant: "presente" },
   type: { question: "Pergunta", incident: "Incidente", problem: "Problema", task: "Tarefa" },
 };

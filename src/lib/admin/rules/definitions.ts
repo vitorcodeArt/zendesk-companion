@@ -53,10 +53,26 @@ export const TIME_FIELDS = [
 ];
 const TIME_OPERATORS = ["is", "less_than", "greater_than", "is_business_hours", "less_than_business_hours", "greater_than_business_hours"];
 const TRIGGER_ONLY = new Set([
-  "subject_includes_word", "comment_includes_word", "current_via_id", "update_type", "comment_is_public", "ticket_is_public",
+  "subject_includes_word", "comment_includes_word", "current_via_id", "update_type", "comment_is_public",
   "reopens", "replies", "agent_stations", "group_stations", "in_business_hours", "attachment", "cc",
 ]);
 const CHANGE_OPERATORS = new Set(["changed", "value", "value_previous", "not_changed", "not_value", "not_value_previous"]);
+
+/**
+ * A referência lista a privacidade do ticket só em gatilhos, mas há automações reais que a usam. Garante que a linha
+ * seja desenhada mesmo que as definições de gatilhos não a tragam (ou a tragam sem operador e valores).
+ */
+function withPrivacy(list: FieldDef[], title: string): FieldDef[] {
+  const found = list.find((f) => f.field === "ticket_is_public");
+  const def: FieldDef = {
+    ...found,
+    field: "ticket_is_public",
+    title: found?.title ?? title,
+    operators: found?.operators?.some((o) => o.value === "is") ? found.operators : [{ value: "is", title: "is" }],
+    values: found?.values?.length ? found.values : [{ value: "public", title: "Pública" }, { value: "private", title: "Privada" }],
+  };
+  return found ? list.map((f) => (f === found ? def : f)) : [...list, def];
+}
 
 /**
  * A Zendesk não tem `automations/definitions`: partimos das definições de gatilhos, tiramos o que só existe em
@@ -74,7 +90,8 @@ export function automationDefinitions(trigger: Definitions, timeLabels: Record<s
     operators: TIME_OPERATORS.map((value) => ({ value, title: value })),
   }));
   // condições de tempo só valem em "todas"
-  return { all: [...time, ...clean(trigger.all)], any: clean(trigger.any), actions: trigger.actions };
+  const privacy = "Privacidade do ticket";
+  return { all: [...time, ...withPrivacy(clean(trigger.all), privacy)], any: withPrivacy(clean(trigger.any), privacy), actions: trigger.actions };
 }
 
 export type Lookups = { groups?: Option[]; agents?: Option[]; statuses?: Option[] };
