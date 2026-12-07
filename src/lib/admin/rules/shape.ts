@@ -9,7 +9,38 @@ const isObj = (v: unknown): v is Json => Boolean(v) && typeof v === "object" && 
 
 const RULES = new Set(["triggers", "automations", "macros", "views", "slas", "group-slas"]);
 
+/** Recursos fora das Regras que também devolvem placeholders `raw_*`. */
+const RAW_KEYS: Record<string, string[]> = {
+  "ticket-fields": ["title", "description", "title_in_portal", "agent_description"],
+  "user-fields": ["title", "description"],
+  "organization-fields": ["title", "description"],
+  "ticket-forms": ["name", "display_name"],
+  "custom-statuses": ["agent_label", "end_user_label", "description", "end_user_description"],
+};
+
+function unraw(item: Json, keys: string[]): Json {
+  const out: Json = { ...item };
+  for (const k of keys) {
+    if (typeof out[`raw_${k}`] === "string") out[k] = out[`raw_${k}`];
+    delete out[`raw_${k}`];
+  }
+  return out;
+}
+
 export function toWriteShape(resource: string, item: Json): Json {
+  if (resource in RAW_KEYS) {
+    const out = unraw(item, RAW_KEYS[resource]);
+    delete out.system_field_options;
+    if (Array.isArray(out.custom_field_options)) {
+      out.custom_field_options = (out.custom_field_options as Json[]).map((o) => {
+        const option = unraw(o, ["name"]);
+        delete option.url;
+        delete option.position; // a ordem é a posição no array
+        return option;
+      });
+    }
+    return out;
+  }
   if (!RULES.has(resource)) return item;
   const out: Json = { ...item };
   delete out.default;
@@ -57,6 +88,7 @@ const TOGETHER: Record<string, string[][]> = {
   views: [["all", "any"]],
   slas: [["filter", "policy_metrics"]],
   "group-slas": [["filter", "policy_metrics"]],
+  "ticket-forms": [["in_all_brands", "restricted_brand_ids"]],
 };
 const ALWAYS: Record<string, string[]> = { schedules: ["name", "time_zone"] };
 
