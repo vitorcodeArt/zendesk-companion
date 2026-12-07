@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUserId } from "@/lib/auth";
 import { isMcpAllowed } from "@/lib/auth-allowlist";
 import { prisma } from "@/lib/db";
-import { appUrl } from "@/lib/mcp/config";
+import { appUrl, grantedScopes } from "@/lib/mcp/config";
 import { validateAuthorizeRequest } from "@/lib/mcp/authorize";
 import { issueAuthCode } from "@/lib/mcp/oauth";
 import { prismaStore } from "@/lib/mcp/store";
@@ -31,12 +31,13 @@ export async function decideConsent(query: string, formData: FormData): Promise<
     redirect(back.toString());
   }
 
+  const isAdmin = (await prisma.zendeskConnection.count({ where: { userId, isAdminConnection: true, confirmedAt: { not: null } } })) > 0;
   const code = await issueAuthCode(prismaStore, {
     clientId: check.client.clientId,
     userId,
     redirectUri: check.redirectUri,
     codeChallenge: check.codeChallenge,
-    scope: check.scopes.join(" "),
+    scope: grantedScopes(check.scopes, isAdmin ? formData.getAll("admin_scope").map(String) : []).join(" "),
     resource: check.resource,
   });
   back.searchParams.set("code", code);

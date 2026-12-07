@@ -1,4 +1,4 @@
-import { ACCESS_TOKEN_TTL_S, AUTH_CODE_TTL_S, REFRESH_TOKEN_TTL_S, mcpUrl, parseScopes, SCOPES } from "./config";
+import { ADMIN_SCOPES, ACCESS_TOKEN_TTL_S, AUTH_CODE_TTL_S, REFRESH_TOKEN_TTL_S, mcpUrl, parseScopes, SCOPES } from "./config";
 import { OAuthError } from "./register";
 import { randomToken, safeEqualHex, sha256Hex, verifyPkce } from "./tokens";
 import type { ClientRec, OAuthStore, TokenRec } from "./store";
@@ -92,11 +92,13 @@ export async function handleTokenRequest(store: OAuthStore, form: URLSearchParam
 
     const granted = old.scope.split(" ");
     const requested = form.get("scope") ? parseScopes(form.get("scope")) : null;
-    if (form.get("scope") && (!requested || !requested.every((s) => granted.includes(s))))
+    // escopos de administração pedidos mas não marcados pelo usuário são só ignorados
+    const extra = (s: string) => !granted.includes(s) && !(ADMIN_SCOPES as readonly string[]).includes(s);
+    if (form.get("scope") && (!requested || requested.some(extra)))
       throw new OAuthError("invalid_scope", `scope fora do concedido (${SCOPES.join(", ")})`);
     if (!(await store.revokeIfActive(old.id))) throw new OAuthError("invalid_grant", "refresh_token já utilizado");
     // Rotação: o antigo morre; o novo herda a data da autorização original.
-    return mint(store, { clientId: old.clientId, userId: old.userId, scope: (requested ?? granted).join(" "), createdAt: old.createdAt }, now);
+    return mint(store, { clientId: old.clientId, userId: old.userId, scope: (requested?.filter((s) => granted.includes(s)) ?? granted).join(" "), createdAt: old.createdAt }, now);
   }
 
   throw new OAuthError("unsupported_grant_type", "grant_type deve ser authorization_code ou refresh_token");

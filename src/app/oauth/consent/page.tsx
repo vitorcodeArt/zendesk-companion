@@ -8,7 +8,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InfoNotice } from "@/components/ui/notice";
-import { SCOPE_DESCRIPTIONS } from "@/lib/mcp/config";
+import { ADMIN_SCOPES, SCOPE_DESCRIPTIONS } from "@/lib/mcp/config";
 import { validateAuthorizeRequest } from "@/lib/mcp/authorize";
 import { prismaStore } from "@/lib/mcp/store";
 import { decideConsent } from "./actions";
@@ -47,6 +47,13 @@ async function ConsentContent({ searchParams }: { searchParams: Promise<Record<s
     select: { subdomain: true },
   });
 
+  const adminConnections = await prisma.zendeskConnection.findMany({
+    where: { userId: session.user.id, isAdminConnection: true, confirmedAt: { not: null } },
+    orderBy: { createdAt: "asc" },
+    select: { subdomain: true },
+  });
+  const isAdminScope = (s: string) => (ADMIN_SCOPES as readonly string[]).includes(s);
+
   const action = decideConsent.bind(null, q.toString());
   return (
     <form action={action} className="space-y-6">
@@ -64,7 +71,7 @@ async function ConsentContent({ searchParams }: { searchParams: Promise<Record<s
       <section aria-labelledby="scopes" className="space-y-2">
         <h3 id="scopes" className="text-sm font-semibold text-text">Isto vai permitir:</h3>
         <ul className="space-y-2">
-          {check.scopes.map((s) => (
+          {check.scopes.filter((s) => !isAdminScope(s)).map((s) => (
             <li key={s} className="flex gap-2 text-sm text-text">
               <LuCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success-fg" />
               <span>{SCOPE_DESCRIPTIONS[s]}</span>
@@ -72,6 +79,19 @@ async function ConsentContent({ searchParams }: { searchParams: Promise<Record<s
           ))}
         </ul>
       </section>
+
+      {adminConnections.length > 0 && (
+        <fieldset className="space-y-2 rounded-lg border border-line p-3">
+          <legend className="px-1 text-sm font-semibold text-text">Administração (opcional)</legend>
+          <p className="text-xs text-muted">Instâncias: {adminConnections.map((c) => c.subdomain).join(", ")}. Deixe desmarcado para não dar acesso.</p>
+          {ADMIN_SCOPES.map((s) => (
+            <label key={s} className="flex min-h-11 gap-3 text-sm text-text">
+              <input type="checkbox" name="admin_scope" value={s} className="mt-0.5 size-5 shrink-0 accent-[#4C5FD5]" />
+              <span>{SCOPE_DESCRIPTIONS[s]}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <p className="rounded-lg border border-line p-3 text-sm text-muted">
         Conexão Zendesk padrão:{" "}
