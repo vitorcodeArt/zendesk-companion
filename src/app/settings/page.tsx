@@ -23,6 +23,7 @@ async function SettingsContent() {
       select: {
         id: true, subdomain: true, authType: true, needsReconnect: true, zendeskEmail: true, zendeskRole: true,
         isAdminConnection: true, adminReadOnly: true, oauthClientId: true,
+        sunshine: { select: { appId: true, keyId: true, appName: true } },
         views: {
           orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
           select: { id: true, zendeskViewId: true, title: true, isDefault: true },

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ClaudeDrafts } from "./claude-drafts";
 import { ReplyComposer } from "./reply-composer";
 import { ClientSection } from "./client-section";
+import { MessagingSection } from "./messaging-section";
 import { CommentList } from "./detail-sections";
 import { useClientLink } from "./use-client-link";
 import { buildClaudePrompt, TASK_LABELS, type ClaudeTask } from "@/lib/claude/prompt";
@@ -133,6 +134,8 @@ export function ClaudePanel({
           </p>
 
           {client && connectionId && <ClientSection key={ticket.key} ticket={ticket} connectionId={connectionId} data={client} />}
+
+          {connectionId && <MessagingSection key={`msg-${ticket.key}`} connectionId={connectionId} ticketId={ticket.id} />}
 
           {detail && connectionId && (
             <ClaudeDrafts drafts={detail.drafts ?? []} ticket={ticket} connectionId={connectionId} now={now} />

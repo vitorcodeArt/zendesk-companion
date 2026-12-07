@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { setWorkConnection } from "@/lib/links/actions";
+import { SunshineSettings, type SunshineView } from "./sunshine-settings";
 import { disconnectConnection, setAdminReadOnly } from "@/lib/zendesk/actions";
 
 export type ConnectionView = {
@@ -17,6 +18,7 @@ export type ConnectionView = {
   adminReadOnly: boolean;
   /** Usa OAuth client próprio (e não o global). */
   ownOAuthClient: boolean;
+  sunshine: SunshineView | null;
 };
 
 export function ConnectionList({
@@ -73,6 +75,7 @@ export function ConnectionList({
               É a minha instância de trabalho (onde atendo os clientes)
             </label>
           )}
+          <SunshineSettings key={c.sunshine?.appId ?? "none"} connectionId={c.id} subdomain={c.subdomain} current={c.sunshine} />
           <div className="flex flex-wrap gap-2">
             {c.authType === "API_TOKEN" ? (
               <Button size="sm" variant="outline" onClick={() => onUpdateToken?.(c)}>Atualizar token</Button>

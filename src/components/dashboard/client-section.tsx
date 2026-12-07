@@ -53,7 +53,7 @@ export function ClientSection({ ticket, connectionId, data }: { ticket: Normaliz
           <p className="text-xs text-muted">
             Marque a instância onde você atende os clientes para ligar cada organização à instância dela.
           </p>
-          <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => setWorkConnection(connectionId))}>
+          <Button size="sm" variant="outline" className="h-auto max-w-full py-2 whitespace-normal" disabled={act.isPending} onClick={() => act.mutate(() => setWorkConnection(connectionId))}>
             Usar {currentInstance} como instância de trabalho
           </Button>
         </div>
@@ -158,6 +158,9 @@ function ClientConfig({ target, ticket }: { target: InstanceSummary; ticket: { i
           <AskClaude resource={resource} name={`novo em ${def.label}`} ticket={ticket} label="Pedir algo novo" />
           <Link href={`/admin/${target.id}/${resource}`} className={`${link} inline-flex min-h-9 items-center gap-1 text-xs`}>
             Abrir {def.label} <LuExternalLink aria-hidden className="size-3" />
+          </Link>
+          <Link href={`/admin/${target.id}/messaging`} className={`${link} inline-flex min-h-9 items-center gap-1 text-xs`}>
+            Mensageria <LuExternalLink aria-hidden className="size-3" />
           </Link>
         </div>
       </div>

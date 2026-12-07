@@ -110,6 +110,18 @@ As imagens ficam no navegador até a confirmação; só então sobem por `/api/t
 no comentário (`html_body` + `uploads`). O servidor mantém apenas tags de formatação no HTML. Conexões OAuth são só
 leitura: para responder use e-mail + API token.
 
+## Sunshine Conversations (mensageria)
+
+Em **Configurações → Conexões**, cada instância pode receber uma chave da Conversations API (App ID, Key ID e Secret,
+gerados por um admin na Central de administração). A chave é testada antes de salvar e o Secret fica criptografado.
+Base usada: `https://{subdomínio}.zendesk.com/sc/v2/apps/{app_id}`.
+
+- **Administração → Mensageria:** canais, switchboard, webhooks e busca por conversa ou usuário.
+- **Painel do ticket:** canais e conversas do solicitante, localizado pela identidade `messaging` dele na Zendesk.
+
+**Somente leitura:** o app só faz GET (a chave em si pode permitir mais). Só uma lista fechada de campos chega à tela:
+tokens de canais, segredos de webhooks e parâmetros sensíveis de URL ficam no servidor. Conversas não são guardadas.
+
 ## Conector MCP (Claude no claude.ai)
 
 O app é um servidor MCP remoto: o Claude lê seus tickets, registra notas privadas e **salva rascunhos de resposta**.
