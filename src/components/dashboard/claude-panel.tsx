@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LuCheck, LuClipboardCopy, LuExternalLink, LuLoaderCircle, LuMaximize2, LuMinimize2, LuSparkles, LuX } from "react-icons/lu";
+import { useQueryClient } from "@tanstack/react-query";
+import { LuCheck, LuClipboardCopy, LuExternalLink, LuMaximize2, LuMinimize2, LuSparkles, LuX } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import { ClaudeDrafts } from "./claude-drafts";
+import { ReplyComposer } from "./reply-composer";
 import { ClientSection } from "./client-section";
 import { CommentList } from "./detail-sections";
 import { useClientLink } from "./use-client-link";
 import { buildClaudePrompt, TASK_LABELS, type ClaudeTask } from "@/lib/claude/prompt";
 import type { AdherenceRules } from "@/lib/dashboard/derive";
 import type { NormalizedTicket, TicketDetailResponse } from "@/lib/dashboard/types";
-import { postPublicReply } from "@/lib/tickets/actions";
+import { postReply } from "@/lib/tickets/actions";
 import { cn } from "@/lib/utils";
 
 const TASKS: ClaudeTask[] = ["draft", "summary", "next"];
@@ -42,7 +43,7 @@ type Texts = { summary: string; draft: string };
 
 /**
  * Fluxo manual (sem API): o app monta o contexto e copia; o usuário cola no claude.ai,
- * traz a resposta de volta e, se aprovar, o app publica o comentário público no ticket.
+ * traz a resposta de volta e, se aprovar, o app publica o comentário (público ou nota interna) no ticket.
  */
 export function ClaudePanel({
   ticket,
@@ -68,21 +69,16 @@ export function ClaudePanel({
   // Textos ficam só em memória, por ticket (podem conter dados de clientes).
   const [texts, setTexts] = useState<Record<string, Texts>>({});
   const [copied, setCopied] = useState<ClaudeTask | "failed" | null>(null);
-  // Confirmação e "enviado" valem só para o ticket em que foram acionados.
-  const [confirmKey, setConfirmKey] = useState<string | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
 
   const key = ticket?.key ?? "";
 
-  // Trocar de ticket fecha a confirmação de envio (padrão React: ajustar estado durante o render).
+  // Trocar de ticket limpa o aviso de "copiado" (padrão React: ajustar estado durante o render).
   const [lastKey, setLastKey] = useState(key);
   if (lastKey !== key) {
     setLastKey(key);
-    setConfirmKey(null);
     setCopied(null);
   }
   const cur: Texts = texts[key] ?? { summary: "", draft: "" };
-  const confirming = confirmKey === key && key !== "";
   const setFor = (k: string, patch: Partial<Texts>) =>
     setTexts((t) => ({ ...t, [k]: { ...(t[k] ?? { summary: "", draft: "" }), ...patch } }));
   const set = (patch: Partial<Texts>) => setFor(key, patch);
@@ -90,32 +86,11 @@ export function ClaudePanel({
   const client = useClientLink(connectionId, ticket).data;
   const clientInstance = client?.instances.find((i) => i.id === client.link?.targetConnectionId)?.subdomain ?? null;
 
-  const send = useMutation({
-    // tudo vem das variáveis: trocar de ticket no meio do envio não afeta o resultado
-    mutationFn: (v: { key: string; connectionId: string; ticketId: number; body: string }) =>
-      postPublicReply({ connectionId: v.connectionId, ticketId: String(v.ticketId), body: v.body }),
-    onSuccess: async (r, v) => {
-      if (!r.ok) return;
-      setConfirmKey((k) => (k === v.key ? null : k));
-      setSent(v.key);
-      setFor(v.key, { draft: "" });
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["ticket", v.connectionId, v.ticketId] }),
-        qc.invalidateQueries({ queryKey: ["dashboard"] }),
-      ]);
-    },
-  });
-  const sendingThis = send.variables?.key === key;
-  const sendError = !sendingThis ? null : send.data && !send.data.ok ? send.data.error : send.isError ? "Falha de rede ao enviar." : null;
-
   async function copyFor(task: ClaudeTask) {
     if (!detail) return;
     const ok = await copyText(buildClaudePrompt(task, detail, now, rules, clientInstance));
     setCopied(ok ? task : "failed");
   }
-
-  const canSend = Boolean(ticket && connectionId && cur.draft.trim() && !send.isPending);
-  const pendingThis = send.isPending && sendingThis;
 
   return (
     <>
@@ -214,56 +189,30 @@ export function ClaudePanel({
               />
             </div>
 
-            <div className="overflow-hidden rounded-lg border border-line">
-              <label htmlFor="claude-draft" className="block border-b border-line bg-surface-2 px-4 py-2 text-xs font-semibold text-muted">
-                Rascunho de resposta pública
-              </label>
-              <div className="space-y-3 p-3">
-                <textarea
-                  id="claude-draft" rows={7} className={area} value={cur.draft}
-                  onChange={(e) => { set({ draft: e.target.value }); setConfirmKey(null); setSent(null); }}
-                  placeholder="Cole aqui o rascunho. Você pode editá-lo antes de enviar."
+            {connectionId && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-semibold text-text">Sua resposta</h4>
+                <ReplyComposer
+                  key={ticket.key}
+                  label="Resposta do ticket"
+                  connectionId={connectionId}
+                  ticketId={ticket.id}
+                  requesterName={ticket.requesterName}
+                  initialHtml={cur.draft}
+                  onChange={(draft) => setFor(ticket.key, { draft })}
+                  send={(payload) => postReply({ connectionId, ticketId: String(ticket.id), ...payload })}
+                  onSent={() => {
+                    setFor(ticket.key, { draft: "" });
+                    return Promise.all([
+                      qc.invalidateQueries({ queryKey: ["ticket", connectionId, ticket.id] }),
+                      qc.invalidateQueries({ queryKey: ["dashboard"] }),
+                    ]);
+                  }}
+                  secondary={{ label: "Limpar" }}
                 />
-
-                {confirming ? (
-                  <div role="alertdialog" aria-labelledby="confirm-title" className="space-y-3 rounded-lg border border-warning-fg bg-warning-bg p-3">
-                    <p id="confirm-title" className="text-sm font-semibold text-warning-fg">
-                      Enviar como comentário PÚBLICO para {ticket.requesterName}?
-                    </p>
-                    <p className="text-xs text-text">O cliente verá esta mensagem no ticket #{ticket.id}. Não dá para desfazer.</p>
-                    <div className="flex gap-2">
-                      <Button
-                        className="flex-1"
-                        disabled={!canSend}
-                        onClick={() => send.mutate({ key, connectionId: connectionId!, ticketId: ticket.id, body: cur.draft })}
-                      >
-                        {pendingThis && <LuLoaderCircle aria-hidden className="size-4 animate-spin" />}
-                        {pendingThis ? "Enviando…" : "Confirmar envio"}
-                      </Button>
-                      <Button variant="outline" className="flex-1" disabled={pendingThis} onClick={() => setConfirmKey(null)}>
-                        Cancelar
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex gap-2">
-                    <Button className="flex-1" disabled={!canSend} onClick={() => { send.reset(); setSent(null); setConfirmKey(key); }}>
-                      Aprovar e enviar
-                    </Button>
-                    <Button variant="outline" className="flex-1" disabled={!cur.draft} onClick={() => set({ draft: "" })}>
-                      Limpar
-                    </Button>
-                  </div>
-                )}
-
-                {sendError && <p role="alert" className="text-sm text-danger-fg">{sendError}</p>}
-                {sent === key && (
-                  <p role="status" className="flex items-center gap-1.5 text-sm text-success-fg">
-                    <LuCheck aria-hidden className="size-4" /> Resposta enviada ao cliente.
-                  </p>
-                )}
+                <p className="text-xs text-muted">Cole o texto do Claude, formate e inclua imagens (colar, arrastar ou pelo botão, até 4 MB cada).</p>
               </div>
-            </div>
+            )}
           </section>
         </div>
         </div>

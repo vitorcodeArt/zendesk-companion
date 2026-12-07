@@ -99,6 +99,17 @@ A instância de trabalho não ganha permissão sobre as outras: toda leitura e e
 instância do cliente, e mudanças continuam passando por proposta, aprovação e histórico. Ela também é a padrão do painel
 e do `list_my_tickets`.
 
+## Respostas no painel
+
+O painel do Claude pode ser **ampliado** (histórico de um lado, Claude do outro). O editor de resposta tem negrito,
+itálico, sublinhado, listas, citação, código, links e imagens (colar, arrastar ou botão; PNG, JPG, GIF ou WebP de até
+4 MB, no máximo 10), e envia como **resposta pública** ou **nota interna**. Texto colado do Claude em Markdown vira
+formatação. Antes de enviar há uma confirmação com a prévia.
+
+As imagens ficam no navegador até a confirmação; só então sobem por `/api/tickets/{conexão}/{ticket}/uploads` e entram
+no comentário (`html_body` + `uploads`). O servidor mantém apenas tags de formatação no HTML. Conexões OAuth são só
+leitura: para responder use e-mail + API token.
+
 ## Conector MCP (Claude no claude.ai)
 
 O app é um servidor MCP remoto: o Claude lê seus tickets, registra notas privadas e **salva rascunhos de resposta**.

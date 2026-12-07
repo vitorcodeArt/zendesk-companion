@@ -115,3 +115,16 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Texto formatado do editor de respostas */
+.rich > * + * { margin-top: 0.5rem; }
+.rich ul { list-style: disc; padding-left: 1.25rem; }
+.rich ol { list-style: decimal; padding-left: 1.25rem; }
+.rich a { color: var(--color-sel-ring); text-decoration: underline; }
+.rich blockquote { border-left: 3px solid var(--color-line); padding-left: 0.75rem; color: var(--color-muted); }
+.rich code { font-family: var(--font-mono, monospace); font-size: 0.85em; background: var(--color-chip); border-radius: 4px; padding: 0 0.25em; }
+.rich pre { background: var(--color-chip); border-radius: 8px; padding: 0.75rem; overflow-x: auto; }
+.rich pre code { background: none; padding: 0; }
+.rich img { max-width: 100%; height: auto; border-radius: 6px; }
+.rich h1, .rich h2, .rich h3 { font-weight: 700; }
+.rich .ProseMirror-selectednode { outline: 2px solid var(--color-sel-ring); }
