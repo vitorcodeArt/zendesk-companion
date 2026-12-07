@@ -157,15 +157,12 @@ export function ResourceView({ resource }: { resource: string }) {
     if (full) setEditor({ mode: "create", title: `Clonar “${titleOf(item)}”`, initial: cloneOf(def, full) });
   }
 
-  const sentences = (before: Item | null, after: Item | null) =>
-    summary ? { before: before ? summary(before) : "", after: after ? summary(after) : "" } : undefined;
-
   async function submit(draft: Item) {
     if (!editor) return;
     const name = titleOf(draft);
     if (editor.mode === "create") {
       ask(
-        { title: `Criar “${name}”`, before: null, after: draft, confirmLabel: "Criar", summary: sentences(null, draft) },
+        { title: `Criar “${name}”`, resource, before: null, after: draft, confirmLabel: "Criar" },
         async () => showReport(await adminFetch(connectionId, base, { method: "POST", body: { payload: draft } })),
         `“${name}” criado.`,
       );
@@ -179,7 +176,7 @@ export function ResourceView({ resource }: { resource: string }) {
       if (usage) warnings.unshift(usage);
     }
     ask(
-      { title: `Salvar “${name}”`, before: editor.initial, after: draft, confirmLabel: "Salvar", summary: sentences(editor.initial, draft), warning: warnings[0] },
+      { title: `Salvar “${name}”`, resource, before: editor.initial, after: draft, confirmLabel: "Salvar", warning: warnings[0] },
       async () => showReport(await adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(editor.initial))}`, { method: "PUT", body: { payload } })),
       `“${name}” atualizado.`,
     );
@@ -198,7 +195,7 @@ export function ResourceView({ resource }: { resource: string }) {
     const verb = activating ? "Ativar" : "Desativar";
     const warning = activating ? undefined : await usageWarning([item]);
     ask(
-      { title: `${verb} “${titleOf(item)}”`, before: item, after: { ...item, [key]: value }, confirmLabel: verb, warning },
+      { title: `${verb} “${titleOf(item)}”`, resource, before: item, after: { ...item, [key]: value }, confirmLabel: verb, warning },
       () => adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(item))}`, { method: "PUT", body: { payload: { [key]: value } } }),
       `“${titleOf(item)}” ${activating ? "ativado" : "desativado"}.`,
     );
@@ -207,7 +204,7 @@ export function ResourceView({ resource }: { resource: string }) {
   async function remove(item: Item) {
     const warning = await usageWarning([item]);
     ask(
-      { title: `Excluir “${titleOf(item)}”`, before: item, after: null, confirmLabel: "Excluir", destructive: true, summary: sentences(item, null), warning },
+      { title: `Excluir “${titleOf(item)}”`, resource, before: item, after: null, confirmLabel: "Excluir", destructive: true, warning },
       () => adminFetch(connectionId, `${base}/${encodeURIComponent(idOf(item))}`, { method: "DELETE" }),
       `“${titleOf(item)}” excluído.`,
     );

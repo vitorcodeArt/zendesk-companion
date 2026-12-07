@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { describeRule } from "@/lib/admin/rules/describe";
 import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
-import { ConfirmChangeDialog, DiffView, type ConfirmRequest } from "./confirm-change-dialog";
+import { ChangeView } from "./change-view";
+import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
 import { adminFetch, type Item } from "./use-admin";
 
 type Proposal = {
@@ -31,7 +31,6 @@ export function ProposalsView() {
     retry: false,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", connectionId] });
-  const summary = (item: Item | null, resource: string) => (item ? describeRule(item, resource) : "");
 
   async function apply(p: Proposal) {
     setBusy(p.id);
@@ -46,7 +45,9 @@ export function ProposalsView() {
         title: `Aplicar proposta: ${ACTION_LABELS[p.action].toLowerCase()} em ${p.resourceLabel}`,
         before: p.before,
         after: p.after,
-        summary: { before: summary(p.before, p.resource), after: summary(p.after, p.resource) },
+        resource: p.resource,
+        beforeLabel: "Atual",
+        afterLabel: "Proposto",
         confirmLabel: "Aplicar",
         destructive: p.action === "DELETE",
         warning: `Proposta do Claude. Motivo informado: ${p.reason}`,
@@ -108,8 +109,8 @@ export function ProposalsView() {
               )}
               {p.error && <p className="text-sm text-danger-fg">{p.error}</p>}
               <details open={p.status === "PENDING"}>
-                <summary className="min-h-9 cursor-pointer text-sm font-semibold">Diferenças</summary>
-                <DiffView before={p.before} after={p.after} beforeLabel="Atual" afterLabel="Proposto" />
+                <summary className="min-h-9 cursor-pointer text-sm font-semibold">{p.action === "CREATE" ? "O que será criado" : p.action === "DELETE" ? "O que será excluído" : "O que muda"}</summary>
+                <ChangeView resource={p.resource} before={p.before} after={p.after} beforeLabel="Atual" afterLabel="Proposto" />
               </details>
               {p.status === "PENDING" && (
                 <div className="flex justify-end gap-2">

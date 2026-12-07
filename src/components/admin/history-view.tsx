@@ -9,11 +9,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RESOURCES } from "@/lib/admin/resources";
-import { describeRule } from "@/lib/admin/rules/describe";
 import type { UndoPlan } from "@/lib/admin/undo";
 import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
-import { ConfirmChangeDialog, DiffView, type ConfirmRequest } from "./confirm-change-dialog";
+import { ChangeView } from "./change-view";
+import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
+import { DiffView } from "./diff-view";
 import { adminFetch } from "./use-admin";
 
 type Change = {
@@ -66,6 +67,7 @@ export function HistoryView() {
         return;
       }
       setConfirm({
+        resource: c.resource,
         title: `Desfazer: ${ACTION_LABELS[c.action].toLowerCase()} em ${c.resourceLabel}`,
         before: current,
         after: target,
@@ -156,11 +158,11 @@ export function HistoryView() {
                   <div className="mt-3 space-y-2">
                     {c.error && <p className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{c.error}</p>}
                     {!c.undo.possible && c.status === "SUCCESS" && <p className="text-xs text-muted">{c.undo.reason}</p>}
-                    {[["Antes", c.before], ["Depois", c.after]].map(([label, v]) => {
-                      const text = v && typeof v === "object" ? describeRule(v as Record<string, unknown>, c.resource) : "";
-                      return text ? <p key={String(label)} className="text-sm"><b>{String(label)}:</b> {text}</p> : null;
-                    })}
-                    <DiffView before={c.before} after={c.after} />
+                    {c.status === "SUCCESS" && ["CREATE", "UPDATE", "DELETE"].includes(c.action) ? (
+                      <ChangeView resource={c.resource} before={c.before as Record<string, unknown> | null} after={c.after as Record<string, unknown> | null} />
+                    ) : (
+                      <DiffView before={c.before} after={c.after} />
+                    )}
                   </div>
                 )}
               </li>

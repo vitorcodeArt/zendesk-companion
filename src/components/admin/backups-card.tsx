@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import type { ResourceDiff, SnapshotData } from "@/lib/admin/snapshot";
 import { useAdmin } from "./admin-context";
 import { formatWhen } from "./change-labels";
-import { DiffView } from "./confirm-change-dialog";
+import { DiffView } from "./diff-view";
 import { control } from "./controls";
 import { download } from "./download";
 import { Modal } from "./overlay";
