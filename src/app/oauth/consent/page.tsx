@@ -48,7 +48,7 @@ async function ConsentContent({ searchParams }: { searchParams: Promise<Record<s
   });
 
   const adminConnections = await prisma.zendeskConnection.findMany({
-    where: { userId: session.user.id, isAdminConnection: true, confirmedAt: { not: null } },
+    where: { userId: session.user.id, isAdminConnection: true, zendeskRole: "admin", confirmedAt: { not: null } },
     orderBy: { createdAt: "asc" },
     select: { subdomain: true },
   });
@@ -98,7 +98,7 @@ async function ConsentContent({ searchParams }: { searchParams: Promise<Record<s
         <strong className="text-text">{conn ? `${conn.subdomain}.zendesk.com` : "nenhuma conectada ainda"}</strong>
       </p>
 
-      <InfoNotice>O Claude <strong>não publica nada</strong> na Zendesk: respostas ficam como rascunho até você aprovar no app. Você pode revogar o acesso em Configurações.</InfoNotice>
+      <InfoNotice>O Claude <strong>não publica nada</strong> na Zendesk: respostas ficam como rascunho e mudanças de configuração como proposta, até você aprovar no app. Você pode revogar o acesso em Configurações.</InfoNotice>
 
       <div className="flex gap-3">
         <SubmitButton name="decision" value="deny" variant="outline" size="lg" className="flex-1">Negar</SubmitButton>

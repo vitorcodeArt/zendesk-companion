@@ -31,7 +31,7 @@ export async function decideConsent(query: string, formData: FormData): Promise<
     redirect(back.toString());
   }
 
-  const isAdmin = (await prisma.zendeskConnection.count({ where: { userId, isAdminConnection: true, confirmedAt: { not: null } } })) > 0;
+  const isAdmin = (await prisma.zendeskConnection.count({ where: { userId, isAdminConnection: true, zendeskRole: "admin", confirmedAt: { not: null } } })) > 0;
   const code = await issueAuthCode(prismaStore, {
     clientId: check.client.clientId,
     userId,
