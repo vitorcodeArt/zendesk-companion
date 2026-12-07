@@ -77,7 +77,7 @@ describe("gravação do AdminChange", () => {
   it("recurso somente leitura ou 'em breve' não aceita escrita", async () => {
     await expect(createResource(ctx, "tags", {})).rejects.toMatchObject({ status: 405 });
     await expect(updateResource(ctx, "audit", "1", {})).rejects.toMatchObject({ status: 405 });
-    await expect(createResource(ctx, "users", {})).rejects.toMatchObject({ status: 404 });
+    await expect(createResource(ctx, "dynamic-content", {})).rejects.toMatchObject({ status: 404 });
     expect(m.create).not.toHaveBeenCalled();
   });
 });
@@ -94,7 +94,7 @@ describe("planUndo", () => {
   });
   it("CREATE → exclui o item criado (se o recurso permitir excluir)", () => {
     expect(planUndo({ ...base, action: "CREATE", before: null })).toEqual({ ok: true, kind: "delete", id: "7" });
-    expect(planUndo({ ...base, resource: "custom-statuses", action: "CREATE", before: null })).toMatchObject({ ok: false });
+    expect(planUndo({ ...base, resource: "users", action: "CREATE", before: null })).toMatchObject({ ok: false });
   });
   it("REORDER restaura a ordem; BULK e FAILED não são desfeitos", () => {
     expect(planUndo({ ...base, action: "REORDER", before: { ids: [1, 2] } })).toEqual({ ok: true, kind: "reorder", ids: [1, 2] });

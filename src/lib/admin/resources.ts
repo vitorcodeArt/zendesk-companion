@@ -13,6 +13,8 @@ export type FormField = {
   options?: { value: string; label: string }[];
   help?: string;
   required?: boolean;
+  /** Definido na criação; a Zendesk não deixa mudar depois. */
+  createOnly?: boolean;
 };
 export type Column = { key: string; label: string; kind?: "text" | "bool" | "date" | "id" | "count" };
 export type FilterDef = { key: string; label: string; options: { value: string; label: string }[] };
@@ -81,6 +83,11 @@ const activeFilter: FilterDef = {
   label: "Situação",
   options: [{ value: "true", label: "Ativos" }, { value: "false", label: "Inativos" }],
 };
+
+const STATUS_CATEGORIES = [
+  { value: "new", label: "Novo" }, { value: "open", label: "Aberto" }, { value: "pending", label: "Pendente" },
+  { value: "hold", label: "Em espera" }, { value: "solved", label: "Resolvido" },
+];
 
 const base = {
   paginate: "offset" as const,
@@ -271,11 +278,12 @@ export const RESOURCES: ResourceDef[] = [
       create: "/api/v2/ticket_fields",
       update: "/api/v2/ticket_fields/{id}",
       delete: "/api/v2/ticket_fields/{id}",
+      reorder: { path: "/api/v2/ticket_fields/reorder", bodyKey: "ticket_field_ids" },
     },
     columns: [idCol, { key: "title", label: "Título" }, { key: "type", label: "Tipo" }, activeCol, updatedCol],
     searchKeys: ["title", "type", "description"],
     filters: [activeFilter],
-    form: [titleField, activeField, { key: "description", label: "Descrição", type: "textarea" }, { key: "required", label: "Obrigatório para agentes", type: "boolean" }],
+    form: [titleField, activeField, descField],
     template: { type: "text", title: "Novo campo", active: true },
     adminCenterPath: "/admin/objects-rules/tickets/ticket-fields",
   },
@@ -307,19 +315,22 @@ export const RESOURCES: ResourceDef[] = [
       show: "/api/v2/custom_statuses/{id}",
       create: "/api/v2/custom_statuses",
       update: "/api/v2/custom_statuses/{id}",
+      delete: "/api/v2/custom_statuses/{id}",
     },
     columns: [idCol, { key: "agent_label", label: "Rótulo (agente)" }, { key: "end_user_label", label: "Rótulo (cliente)" }, { key: "status_category", label: "Categoria" }, activeCol, updatedCol],
     searchKeys: ["agent_label", "end_user_label", "status_category"],
-    filters: [activeFilter],
+    filters: [activeFilter, { key: "status_category", label: "Categoria", options: STATUS_CATEGORIES }],
     form: [
+      { key: "status_category", label: "Categoria", type: "select", options: STATUS_CATEGORIES, createOnly: true },
       { key: "agent_label", label: "Rótulo (agente)", type: "text", required: true },
-      { key: "end_user_label", label: "Rótulo (cliente)", type: "text" },
-      { key: "status_category", label: "Categoria", type: "select", options: ["new", "open", "pending", "hold", "solved"].map((v) => ({ value: v, label: v })) },
+      { key: "end_user_label", label: "Rótulo (cliente)", type: "text", required: true },
+      { key: "description", label: "Descrição (agente)", type: "textarea" },
+      { key: "end_user_description", label: "Descrição (cliente)", type: "textarea" },
       activeField,
     ],
     template: { status_category: "pending", agent_label: "Novo status", end_user_label: "Novo status", active: true },
     adminCenterPath: "/admin/objects-rules/tickets/ticket-statuses",
-    hint: "Status personalizados podem ser desativados, mas não excluídos.",
+    hint: "Só é possível excluir um status que não esteja em nenhum ticket não fechado. A categoria não muda depois de criada.",
   },
   {
     ...base,
@@ -332,7 +343,22 @@ export const RESOURCES: ResourceDef[] = [
   },
 
   // --- Pessoas ---
-  soon("users", "Usuários", "people"),
+  {
+    ...base,
+    key: "users", label: "Usuários", group: "people", singular: "user", collection: "users", titleKey: "name", canClone: false,
+    endpoints: {
+      list: "/api/v2/users?per_page=100",
+      show: "/api/v2/users/{id}",
+      create: "/api/v2/users",
+      update: "/api/v2/users/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "email", label: "E-mail" }, { key: "role", label: "Papel" }, { key: "suspended", label: "Suspenso", kind: "bool" }, updatedCol],
+    searchKeys: ["name", "email"],
+    form: [nameField, { key: "alias", label: "Apelido", type: "text" }, { key: "details", label: "Detalhes", type: "textarea" }, { key: "notes", label: "Notas", type: "textarea" }],
+    template: { name: "", email: "", role: "end-user" },
+    adminCenterPath: "/admin/people/team/members",
+    hint: "Senhas nunca são exibidas nem alteradas por aqui.",
+  },
   {
     ...base,
     key: "groups", label: "Grupos", group: "people", singular: "group", collection: "groups", titleKey: "name",
@@ -380,7 +406,7 @@ export const RESOURCES: ResourceDef[] = [
     columns: [idCol, { key: "title", label: "Título" }, { key: "key", label: "Chave" }, { key: "type", label: "Tipo" }, activeCol, { key: "position", label: "Posição", kind: "count" }],
     searchKeys: ["title", "key", "type"],
     filters: [activeFilter],
-    form: [titleField, { key: "key", label: "Chave", type: "text", required: true }, activeField, descField],
+    form: [titleField, { key: "key", label: "Chave", type: "text", required: true, createOnly: true, help: "Letras, números e _. Usada em regras e placeholders." }, activeField, descField],
     template: { key: "novo_campo", type: "text", title: "Novo campo", active: true },
     adminCenterPath: "/admin/people/configuration/user_fields",
   },
@@ -399,18 +425,26 @@ export const RESOURCES: ResourceDef[] = [
     columns: [idCol, { key: "title", label: "Título" }, { key: "key", label: "Chave" }, { key: "type", label: "Tipo" }, activeCol, { key: "position", label: "Posição", kind: "count" }],
     searchKeys: ["title", "key", "type"],
     filters: [activeFilter],
-    form: [titleField, { key: "key", label: "Chave", type: "text", required: true }, activeField, descField],
+    form: [titleField, { key: "key", label: "Chave", type: "text", required: true, createOnly: true, help: "Letras, números e _. Usada em regras e placeholders." }, activeField, descField],
     template: { key: "novo_campo", type: "text", title: "Novo campo", active: true },
     adminCenterPath: "/admin/people/configuration/organization_fields",
   },
   {
     ...base,
     key: "roles", label: "Funções", group: "people", singular: "custom_role", collection: "custom_roles", titleKey: "name",
-    endpoints: { list: "/api/v2/custom_roles" },
-    columns: [idCol, { key: "name", label: "Nome" }, { key: "description", label: "Descrição" }, { key: "role_type", label: "Tipo", kind: "count" }, updatedCol],
-    searchKeys: ["name", "description"], readOnly: true, canClone: false,
+    endpoints: {
+      list: "/api/v2/custom_roles",
+      show: "/api/v2/custom_roles/{id}",
+      create: "/api/v2/custom_roles",
+      update: "/api/v2/custom_roles/{id}",
+      delete: "/api/v2/custom_roles/{id}",
+    },
+    columns: [idCol, { key: "name", label: "Nome" }, { key: "description", label: "Descrição" }, { key: "team_member_count", label: "Membros", kind: "count" }, updatedCol],
+    searchKeys: ["name", "description"],
+    form: [nameField, descField],
+    template: { name: "Nova função", description: "", configuration: {} },
     adminCenterPath: "/admin/people/team/roles",
-    hint: "Funções personalizadas dependem do plano. Nesta etapa a lista é somente leitura.",
+    hint: "Funções personalizadas exigem plano Enterprise. Para criar uma, clone uma existente e ajuste as permissões.",
   },
 
   // --- Conta ---
@@ -492,4 +526,4 @@ export const resourcePath = (def: ResourceDef, template: string | undefined, id?
   (template ?? "").replace("{id}", encodeURIComponent(id ?? ""));
 
 /** Campos que nunca devem ser reenviados numa escrita (somente leitura na Zendesk). */
-export const READONLY_KEYS = ["id", "url", "created_at", "updated_at", "default_count", "usage_1h", "usage_24h", "usage_7d", "usage_30d"];
+export const READONLY_KEYS = ["id", "url", "role_type", "team_member_count", "created_at", "updated_at", "default_count", "usage_1h", "usage_24h", "usage_7d", "usage_30d"];

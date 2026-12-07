@@ -1,6 +1,7 @@
 import { hasRedactions } from "./changes";
 import { writablePayload, type TriggerLayout } from "./api";
 import { getResource } from "./resources";
+import { changedPayload } from "./rules/shape";
 
 type Json = Record<string, unknown>;
 export type ChangeLike = {
@@ -33,7 +34,10 @@ export function planUndo(c: ChangeLike): UndoPlan {
       if (!c.resourceId || !c.before || typeof c.before !== "object") return no("Sem estado anterior registrado.");
       if (hasRedactions(c.before)) return no("O estado anterior contém campos sensíveis ocultos; não é possível restaurá-lo automaticamente.");
       if (!def.endpoints.update) return no("Este recurso não permite editar.");
-      return { ok: true, kind: "update", id: c.resourceId, payload: writablePayload(c.before as Json) };
+      // restaura só o que aquela edição mudou (e o que a Zendesk exige junto)
+      const before = c.before as Json;
+      const payload = c.after && typeof c.after === "object" ? changedPayload(def.key, c.after as Json, before) : before;
+      return { ok: true, kind: "update", id: c.resourceId, payload: writablePayload(payload) };
     }
     case "DELETE": {
       if (!c.before || typeof c.before !== "object") return no("Sem estado anterior registrado.");

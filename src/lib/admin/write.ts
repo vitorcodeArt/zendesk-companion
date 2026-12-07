@@ -1,11 +1,14 @@
 import type { ZendeskConnection } from "@/generated/prisma/client";
 import type { AdminAction } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/db";
-import { applyTriggerLayout, bulkOperation, createItem, deleteItem, listAll, reorderItems, showItem, updateItem, writablePayload, type JobStatus, type TriggerLayout } from "./api";
+import { REPORT, applyTriggerLayout, bulkOperation, createItem, deleteItem, listAll, reorderItems, showItem, updateItem, writablePayload, type JobStatus, type TriggerLayout } from "./api";
 import { recordChange } from "./changes";
 import { AdminHttpError, toAdminError } from "./errors";
 import { getResource, type ResourceDef } from "./resources";
 import { planUndo, type UndoPlan } from "./undo";
+import type { ReportLine } from "./composite";
+import { createUsers, updateTicketTags } from "./bulk";
+import type { ImportUser } from "./user-import";
 
 type Json = Record<string, unknown>;
 export type WriteCtx = { conn: ZendeskConnection; userId: string };
@@ -30,7 +33,7 @@ async function tracked<T>(
   action: AdminAction,
   resourceId: string | null,
   getBefore: () => Promise<unknown>,
-  op: () => Promise<{ after: unknown; result: T; resourceId?: string | null }>,
+  op: () => Promise<{ after: unknown; result: T; resourceId?: string | null; error?: string }>,
 ): Promise<T> {
   let before: unknown = null;
   try {
@@ -38,7 +41,7 @@ async function tracked<T>(
     const r = await op();
     await recordChange({
       connectionId: ctx.conn.id, userId: ctx.userId, resource: def.key, resourceId: r.resourceId ?? resourceId,
-      action, before, after: r.after, status: "SUCCESS",
+      action, before, after: r.after, status: "SUCCESS", error: r.error,
     });
     return r.result;
   } catch (err) {
@@ -50,11 +53,18 @@ async function tracked<T>(
   }
 }
 
+/** Tira o relatório do item (não vai no "after") e resume as falhas parciais para o histórico. */
+function split(item: Json) {
+  const { [REPORT]: report, ...after } = item;
+  const failed = ((report as ReportLine[] | undefined) ?? []).filter((r) => !r.success);
+  return { after, error: failed.length ? failed.map((f) => `${f.label}: ${f.error}`).join(" · ").slice(0, 1000) : undefined };
+}
+
 export async function createResource(ctx: WriteCtx, key: string, payload: Json): Promise<Json> {
   const def = writable(readyResource(key));
   return tracked(ctx, def, "CREATE", null, async () => null, async () => {
     const created = await createItem(ctx.conn, def, writablePayload(payload));
-    return { after: created, result: created, resourceId: created[def.idKey] != null ? String(created[def.idKey]) : null };
+    return { ...split(created), result: created, resourceId: created[def.idKey] != null ? String(created[def.idKey]) : null };
   });
 }
 
@@ -62,7 +72,7 @@ export async function updateResource(ctx: WriteCtx, key: string, id: string, pay
   const def = writable(readyResource(key));
   return tracked(ctx, def, "UPDATE", id, () => showItem(ctx.conn, def, id), async () => {
     const updated = await updateItem(ctx.conn, def, id, writablePayload(payload));
-    return { after: updated, result: updated };
+    return { ...split(updated), result: updated };
   });
 }
 
@@ -172,4 +182,37 @@ export async function undoChange(ctx: WriteCtx, changeId: string): Promise<{ pla
     case "reorder": await reorderResource(ctx, change.resource, plan.ids.map(String)); break;
   }
   return { plan };
+}
+
+// --- Lotes sem recurso genérico (tags em tickets, criação de usuários) ----------
+
+async function chunked<T, R>(items: T[], size: number, run: (chunk: T[]) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(await run(items.slice(i, i + size)));
+  return out;
+}
+
+export async function bulkTagTickets(
+  ctx: WriteCtx, input: { op: "add" | "remove"; tags: string[]; ids: string[]; query: string },
+): Promise<{ jobs: string[] }> {
+  const def = readyResource("tags");
+  return tracked(ctx, def, "BULK", null, async () => input, async () => {
+    const jobs = await chunked(input.ids, 100, (ids) => updateTicketTags(ctx.conn, input.op, input.tags, ids));
+    return { after: { op: input.op, tags: input.tags, tickets: input.ids.length, jobs }, result: { jobs } };
+  });
+}
+
+export type ImportResult = { jobs: string[]; results: { email: string; success: boolean; status: string }[] };
+
+export async function importUsers(ctx: WriteCtx, users: ImportUser[]): Promise<ImportResult> {
+  const def = readyResource("users");
+  return tracked(ctx, def, "BULK", null, async () => null, async () => {
+    const result = await createUsers(ctx.conn, users);
+    const failed = result.results.filter((r) => !r.success).length;
+    return {
+      after: { op: "create", users: users.map((u) => ({ name: u.name, email: u.email, role: u.role })), ...result },
+      error: failed ? `${failed} usuário(s) não foram criados.` : undefined,
+      result,
+    };
+  });
 }

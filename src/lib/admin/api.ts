@@ -3,6 +3,11 @@ import type { ZendeskConnection } from "@/generated/prisma/client";
 import { zendeskFetch, zendeskJson } from "@/lib/zendesk/client";
 import { AdminHttpError } from "./errors";
 import { toWriteShape } from "./rules/shape";
+import { COMPOSITES } from "./composite";
+import { isFieldResource } from "./fields";
+
+/** Chave (temporária) com o resultado por item das associações. */
+export const REPORT = "membership_report";
 import { ZendeskApiError } from "@/lib/zendesk/errors";
 import { resourcePath, type ResourceDef } from "./resources";
 
@@ -45,8 +50,8 @@ export async function showItem(conn: ZendeskConnection, def: ResourceDef, id: st
   const body = await zendeskJson<Json>(conn, resourcePath(def, def.endpoints.show, id));
   const item = body[def.singular] as Json | undefined;
   if (!item) throw new AdminHttpError(502, "Resposta inesperada da Zendesk.");
-  // A agenda é editada como um documento só: dados + intervalos + feriados
-  return def.key === "schedules" ? { ...item, holidays: await listHolidays(conn, def, id) } : item;
+  const composite = COMPOSITES[def.key];
+  return composite ? { ...item, ...(await composite.read(conn, def, id, item)) } : item;
 }
 
 export { writablePayload };
@@ -57,54 +62,51 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-const holidaysPath = (def: ResourceDef, scheduleId: string) => `${resourcePath(def, def.endpoints.show, scheduleId)}/holidays`;
-
-async function listHolidays(conn: ZendeskConnection, def: ResourceDef, scheduleId: string): Promise<Json[]> {
-  return ((await zendeskJson<Json>(conn, holidaysPath(def, scheduleId))).holidays as Json[] | undefined) ?? [];
-}
-
-/** Intervalos e feriados têm endpoints próprios; aplica as diferenças depois de gravar nome/fuso. */
-async function applyScheduleParts(conn: ZendeskConnection, def: ResourceDef, id: string, payload: Json): Promise<void> {
-  if (Array.isArray(payload.intervals)) {
-    await zendeskFetch(conn, `${resourcePath(def, def.endpoints.show, id)}/workweek`, jsonInit("PUT", { workweek: { intervals: payload.intervals } }));
-  }
-  if (!Array.isArray(payload.holidays)) return;
-  const current = await listHolidays(conn, def, id);
-  const wanted = payload.holidays as Json[];
-  const fields = (h: Json) => ({ name: h.name, start_date: h.start_date, end_date: h.end_date });
-  const base = holidaysPath(def, id);
-  for (const old of current) {
-    if (!wanted.some((h) => h.id === old.id)) await zendeskFetch(conn, `${base}/${old.id}`, { method: "DELETE" });
-  }
-  for (const h of wanted) {
-    const old = current.find((c) => c.id === h.id);
-    if (!old) await zendeskFetch(conn, base, jsonInit("POST", { holiday: fields(h) }));
-    else if (JSON.stringify(fields(old)) !== JSON.stringify(fields(h))) await zendeskFetch(conn, `${base}/${old.id}`, jsonInit("PUT", { holiday: fields(h) }));
-  }
-}
-
-/** Separa o que vai no corpo do recurso do que tem endpoint próprio. */
+/** Corpo do recurso: sem as partes que têm endpoints próprios. */
 function body(def: ResourceDef, payload: Json): Json {
-  if (def.key !== "schedules") return toWriteShape(def.key, payload);
-  return Object.fromEntries(Object.entries(payload).filter(([k]) => k !== "intervals" && k !== "holidays"));
+  const parts = COMPOSITES[def.key]?.parts;
+  const own = parts ? Object.fromEntries(Object.entries(payload).filter(([k]) => !parts.includes(k))) : payload;
+  return toWriteShape(def.key, own);
+}
+
+/** Opções que já não existem (ex.: ao desfazer uma remoção) vão sem o id antigo, para serem recriadas. */
+async function reviveOptions(conn: ZendeskConnection, def: ResourceDef, id: string, payload: Json): Promise<Json> {
+  const wanted = payload.custom_field_options;
+  if (!isFieldResource(def.key) || !Array.isArray(wanted)) return payload;
+  const current = await showItem(conn, def, id);
+  const ids = new Set(((current.custom_field_options as Json[] | undefined) ?? []).map((o) => o.id));
+  return {
+    ...payload,
+    custom_field_options: (wanted as Json[]).map((o) => (o.id === undefined || ids.has(o.id) ? o : Object.fromEntries(Object.entries(o).filter(([k]) => k !== "id")))),
+  };
+}
+
+/** Depois de gravar um item composto: aplica as partes e devolve o documento completo (com o relatório por item). */
+async function finish(conn: ZendeskConnection, def: ResourceDef, id: string, payload: Json): Promise<Json> {
+  const report = await COMPOSITES[def.key].apply(conn, def, id, payload);
+  const failed = report.filter((r) => !r.success);
+  if (failed.length && failed.length === report.length) throw new AdminHttpError(422, failed.map((f) => `${f.label}: ${f.error}`).slice(0, 5).join(" · "));
+  const item = await showItem(conn, def, id);
+  return report.length ? { ...item, [REPORT]: report } : item;
 }
 
 export async function createItem(conn: ZendeskConnection, def: ResourceDef, payload: Json): Promise<Json> {
   if (!def.endpoints.create) throw new AdminHttpError(405, "Este recurso não permite criar itens.");
   const res = await zendeskJson<Json>(conn, def.endpoints.create, jsonInit("POST", { [def.singular]: body(def, payload) }));
   const created = (res[def.singular] as Json) ?? res;
-  if (def.key !== "schedules") return created;
-  const id = String(created[def.idKey]);
-  await applyScheduleParts(conn, def, id, payload);
-  return showItem(conn, def, id);
+  return COMPOSITES[def.key] ? finish(conn, def, String(created[def.idKey]), payload) : created;
 }
 
 export async function updateItem(conn: ZendeskConnection, def: ResourceDef, id: string, payload: Json): Promise<Json> {
   if (!def.endpoints.update) throw new AdminHttpError(405, "Este recurso não permite editar itens.");
-  const res = await zendeskJson<Json>(conn, resourcePath(def, def.endpoints.update, id), jsonInit(def.updateMethod ?? "PUT", { [def.singular]: body(def, payload) }));
-  if (def.key !== "schedules") return (res[def.singular] as Json) ?? res;
-  await applyScheduleParts(conn, def, id, payload);
-  return showItem(conn, def, id);
+  const own = body(def, await reviveOptions(conn, def, id, payload));
+  let updated: Json = {};
+  // só as associações mudaram: não há o que gravar no próprio item
+  if (Object.keys(own).length) {
+    const res = await zendeskJson<Json>(conn, resourcePath(def, def.endpoints.update, id), jsonInit(def.updateMethod ?? "PUT", { [def.singular]: own }));
+    updated = (res[def.singular] as Json) ?? res;
+  }
+  return COMPOSITES[def.key] ? finish(conn, def, id, payload) : updated;
 }
 
 export async function deleteItem(conn: ZendeskConnection, def: ResourceDef, id: string): Promise<void> {
@@ -145,7 +147,9 @@ export type JobStatus = {
   total: number | null;
   progress: number | null;
   message: string | null;
+  results: JobResult[];
 };
+export type JobResult = { id: string | null; success: boolean; status: string };
 
 export function parseJob(body: Json): JobStatus | null {
   const j = body.job_status as Json | undefined;
@@ -156,6 +160,11 @@ export function parseJob(body: Json): JobStatus | null {
     total: typeof j.total === "number" ? j.total : null,
     progress: typeof j.progress === "number" ? j.progress : null,
     message: typeof j.message === "string" ? j.message : null,
+    results: (Array.isArray(j.results) ? (j.results as Json[]) : []).map((r) => ({
+      id: r.id == null ? null : String(r.id),
+      success: r.success === true || (r.success === undefined && !r.error && !r.errors),
+      status: String(r.details ?? r.error ?? r.errors ?? r.status ?? r.action ?? ""),
+    })),
   };
 }
 

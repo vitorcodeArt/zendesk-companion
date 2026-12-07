@@ -42,7 +42,7 @@ export function toAdminError(err: unknown): { status: number; message: string; c
   if (err instanceof ZendeskAuthError) return { status: 409, message: "Credenciais da Zendesk inválidas ou expiradas. Reconecte a instância.", code: "needs_reconnect" };
   if (err instanceof ZendeskApiError) {
     const why = zendeskErrorText(err.detail);
-    if (err.status === 403) return { status: 403, message: "A Zendesk recusou: esta conexão não tem permissão para esta operação (verifique o escopo OAuth “write” ou o papel do usuário).", code: "zendesk_forbidden" };
+    if (err.status === 403) return { status: 403, message: `A Zendesk recusou: sem permissão para esta operação (verifique o plano da conta, o escopo OAuth “write” ou o papel do usuário).${why ? ` Motivo: ${why}` : ""}`, code: "zendesk_forbidden" };
     if (err.status === 404) return { status: 404, message: "Item não encontrado na Zendesk.", code: "not_found" };
     if (err.status === 422 || err.status === 400) return { status: 422, message: `A Zendesk recusou os dados${why ? `: ${why}` : "."}`, code: "zendesk_invalid" };
     return { status: 502, message: `A Zendesk respondeu com erro ${err.status}${why ? `: ${why}` : "."}`, code: "zendesk_error" };

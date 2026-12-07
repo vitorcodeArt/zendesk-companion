@@ -45,7 +45,7 @@ describe("registro de recursos", () => {
   });
   it("abas não implementadas ficam como 'soon' e inertes", () => {
     const soon = RESOURCES.filter((r) => r.status === "soon").map((r) => r.key).sort();
-    expect(soon).toEqual(["dynamic-content", "users"]);
+    expect(soon).toEqual(["dynamic-content"]);
     expect(RESOURCES.filter((r) => r.status === "soon").every((r) => r.readOnly && r.endpoints.list === "")).toBe(true);
   });
   it("recursos com reorder da especificação", () => {
