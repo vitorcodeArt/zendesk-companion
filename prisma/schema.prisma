@@ -158,8 +158,21 @@ model ZendeskConnection {
   proposals    AdminProposal[]
   orgLinks     OrgLink[]       @relation("OrgLinkSource")
   linkedFrom   OrgLink[]       @relation("OrgLinkTarget")
+  sunshine     SunshineConfig?
 
   @@unique([userId, subdomain])
+}
+
+// Chave da Conversations API (Sunshine) da instância. Usada só para leitura.
+model SunshineConfig {
+  connectionId String            @id
+  connection   ZendeskConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  appId        String
+  keyId        String
+  secretEnc    String
+  appName      String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 }
 
 // Organização de um ticket (na instância de origem) ↔ instância Zendesk daquele cliente.
