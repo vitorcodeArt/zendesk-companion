@@ -91,6 +91,7 @@ acompanhadas, cache de tickets e notas são mantidos.
 
 O app é um servidor MCP remoto: o Claude lê seus tickets, registra notas privadas e **salva rascunhos de resposta**.
 Nenhuma tool publica na Zendesk; o envio ao cliente só acontece quando você aprova o rascunho no painel.
+Com os escopos opcionais de administração, ele também lê a configuração e **propõe** mudanças.
 
 - **URL do conector:** `{APP_URL}/api/mcp` (produção: `https://zendesk-companion.vercel.app/api/mcp`). O domínio vem sempre de `APP_URL`.
 - **Transporte:** Streamable HTTP, stateless, com o `@modelcontextprotocol/sdk` oficial (transporte web-standard). O `mcp-handler` não foi usado: a versão atual exige o pacote v2 `@modelcontextprotocol/server`, que não é o SDK `@modelcontextprotocol/sdk`.
@@ -119,6 +120,36 @@ O proxy (`proxy.ts`) não redireciona `/api/mcp`, `/api/oauth/*`, `/oauth/*` nem
 | `add_note` | `notes:write` | cria uma nota privada (só no nosso banco, nunca na Zendesk) |
 | `save_draft_reply` | `drafts:write` | salva um rascunho `PENDING`; **não envia nada ao cliente** |
 
+#### Administração (opcional)
+
+| Escopo | Concede |
+|---|---|
+| `admin:read` | ler a configuração das conexões de administração |
+| `admin:propose` | registrar propostas de mudança (inclui `admin:read`) |
+
+Eles **nunca** são concedidos por padrão: a tela de consentimento mostra duas caixas desmarcadas (só para quem tem
+conexão de administração com papel `admin`), e pedir o escopo no `authorize` não basta. Quem já tinha autorizado o
+conector precisa reconectar para obtê-los. As tools só aparecem para tokens com o escopo.
+
+| Tool | Escopo | O que faz |
+|---|---|---|
+| `admin_list_instances` | `admin:read` | conexões de administração |
+| `admin_list` | `admin:read` | lista resumida (id, título, ativo) de qualquer recurso, com busca |
+| `admin_get` | `admin:read` | item em JSON, sem segredos, e a regra descrita em português |
+| `admin_audit` | `admin:read` | `conflicts`, `broken_references`, `unused_macros`, `unused_fields`, `empty_views` |
+| `admin_propose_change` | `admin:propose` | cria uma proposta `PENDING`; **não altera a Zendesk** |
+
+**Fluxo de propostas**
+
+1. O Claude lê o item e chama `admin_propose_change` com `resource`, `action` (`create`/`update`/`delete`), `id`,
+   `payload` e `reason`. O app guarda o estado atual e o proposto. Payloads com senhas ou segredos são recusados.
+2. A proposta aparece em **Administração → Propostas do Claude**, com o motivo e o diff.
+3. **Aplicar** abre a mesma confirmação das edições manuais (exclusões exigem o subdomínio) e grava no Histórico,
+   de onde pode ser desfeita. Se o item mudou depois da proposta, a aplicação é recusada. **Rejeitar** só arquiva.
+
+Há um limite de 50 propostas pendentes por instância. Os dados lidos (inclusive de usuários, em `admin_list` e
+`admin_get`) vão para a conversa no Claude: só marque o acesso se isso for aceitável para a instância.
+
 Prompt `responder_ticket` (arg `ticketId`): lê o contexto, propõe a resposta e salva com `save_draft_reply`.
 
 No app: o painel do Claude mostra **Rascunhos do Claude** do ticket selecionado (editar, "Aprovar e enviar" com confirmação, "Descartar") e a lista
@@ -142,7 +173,8 @@ npx @modelcontextprotocol/inspector
 4. Sem token (`curl -i -X POST https://zendesk-companion.vercel.app/api/mcp`) a resposta deve ser `401` com o header `WWW-Authenticate`.
 
 Variáveis: `APP_URL` (obrigatória em produção, https) e `MCP_ALLOWED_EMAILS` (obrigatória em produção). As tabelas novas (`McpClient`, `McpAuthCode`,
-`McpToken`, `TicketDraft`) entram pela migration `20261206000000_mcp_oauth_drafts`, aplicada no build pelo `prisma migrate deploy`.
+`McpToken`, `TicketDraft`) entram pela migration `20261206000000_mcp_oauth_drafts`, aplicada no build pelo `prisma migrate deploy`
+(como `20261208000000_account_snapshots_proposals`, das tabelas de backups e propostas).
 
 ## Administração (/admin)
 
@@ -189,7 +221,18 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
   - *Grupos e organizações:* membros, padrão, domínios, tags e campos. *Campos de usuário/organização:* mesmo editor
     dos campos de ticket. *Funções:* permissões e clonagem; recusas do plano são exibidas com o motivo.
 - Lotes e mudanças de vínculos terminam com um resumo de sucesso/falha por item.
-- **Somente leitura:** Auditoria (a lista de Tags também). **Em breve:** Conteúdo dinâmico.
+- **Conta:**
+  - *Marcas:* nome, subdomínio do Help Center, assinatura e ativo (sem criar nem excluir).
+  - *Endereços de suporte:* status de encaminhamento, SPF e domínio; criar, editar e excluir.
+  - *Conteúdo dinâmico:* itens e variantes por idioma, placeholder `{{dc.nome}}` copiável e onde ele é usado em
+    macros, gatilhos e automações.
+  - *Webhooks:* detalhe, ativar/desativar, testar (chamada real, confirmada e registrada) e invocações dos últimos
+    7 dias. Credenciais, cabeçalhos e segredos nunca saem do servidor sem máscara.
+  - *Auditoria:* log da Zendesk (plano Enterprise) filtrado por ator, tipo de origem e período, ao lado do Histórico.
+- **Backup:** "Exportar configuração" na visão geral baixa um JSON (regras, categorias, SLAs, horários, campos,
+  formulários, status, grupos e conteúdo dinâmico; sem usuários e sem segredos), guarda uma cópia (`AdminSnapshot`)
+  e compara dois backups por recurso. É uma cópia para consulta: não há restauração automática.
+- **Somente leitura:** Auditoria e a lista de Tags.
 - **Histórico:** cada escrita (inclusive as que falharam) guarda o antes e o depois, sem tokens e com campos
   sensíveis ocultados. **Desfazer** reaplica o estado anterior, recria o excluído (com **ID novo**), exclui o criado
   ou restaura a ordem. Operações em lote não são desfeitas.
@@ -211,7 +254,10 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
 - CSV de usuários: até 500 linhas; sem a importação em massa habilitada na conta, até 50.
 - Editor de membros: até 500 vínculos por item e 100 alterações por vez.
 - A Zendesk limita contagens e prévias de visualizações a poucas chamadas por minuto.
-- A migration `20261207000000_admin_area` é aplicada no próximo deploy.
+- Webhooks: autenticação e cabeçalhos são definidos no Admin Center. Excluir um webhook com autenticação não pode
+  ser desfeito.
+- Backups de instâncias muito grandes podem passar do tempo (60 s) ou do tamanho de resposta da Vercel.
+- As migrations são aplicadas no deploy (`prisma migrate deploy` faz parte do `build`).
 
 ## Deploy na Vercel + Neon
 
