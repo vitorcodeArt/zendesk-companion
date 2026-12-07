@@ -62,6 +62,12 @@ describe("ações", () => {
     });
   });
 
+  it("mostra a resposta automática como mensagem pública ao cliente", () => {
+    const { replies, changes } = simulateActions({ actions: [{ field: "reply_public", value: "<p>Oi! {{ticket.requester.name}}<br>Recebemos.&nbsp;</p>" }] }, s);
+    expect(replies).toEqual([{ kind: "public", body: "Oi! Ana Souza\nRecebemos." }]);
+    expect(changes).toEqual([]);
+  });
+
   it("mantém o marcador quando não há valor", () => {
     expect(fillPlaceholders("{{ticket.title}}", s)).toBe("{{ticket.title}}");
   });

@@ -134,6 +134,7 @@ export function RealTest({ item, scenario, definitions, invalid }: Props) {
       <p className="flex gap-2 rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">
         <LuTriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
         Os outros gatilhos ativos da instância também rodam nesse ticket, com os e-mails e webhooks deles. Prefira uma sandbox.
+        {item.id !== undefined && item.active !== false && " O gatilho original está ativo e pode responder antes da cópia; nesse caso a resposta aparece no nome dele."}
       </p>
 
       {started && (

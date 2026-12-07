@@ -19,7 +19,7 @@ export function actionErrors(resource: string, item: Json): string[] {
   if (resource !== "triggers" && resource !== "automations") return [];
   const bad = [...new Set(getActions(item).map((a) => String(a.field)).filter((f) => MACRO_ONLY.includes(f)))];
   if (!bad.length) return [];
-  return [`Gatilhos e automações não aceitam ${bad.join(", ")}: são ações de macro, e a Zendesk recusa a regra. Para o gatilho comentar no ticket existe a ação “Resposta automática” (Autoreply), que tem outro nome na API; para e-mail ao cliente, notification_user.`];
+  return [`Gatilhos e automações não aceitam ${bad.join(", ")}: são ações de macro, e a Zendesk recusa a regra. Para o gatilho comentar no ticket, use a resposta automática (reply_public, com o texto em HTML); para e-mail ao cliente, notification_user.`];
 }
 
 export function validateAutomation(item: Json): { errors: string[]; warnings: string[] } {

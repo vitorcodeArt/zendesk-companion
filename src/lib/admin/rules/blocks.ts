@@ -34,7 +34,7 @@ const htmlToText = (html: string) =>
 /** Texto inteiro da mensagem que a ação envia (comentário, e-mail, webhook), ou null. */
 export function actionMessage(row: Row): string | null {
   const field = String(row.field ?? "");
-  if (!field.startsWith("comment_value") && !field.startsWith("notification_")) return null;
+  if (!field.startsWith("comment_value") && !field.startsWith("notification_") && field !== "reply_public") return null;
   const raw = Array.isArray(row.value) ? row.value.at(-1) : row.value;
   if (typeof raw !== "string" || !raw.trim()) return null;
   return field === "notification_webhook" ? raw : htmlToText(raw) || null;

@@ -5,6 +5,7 @@ import { AdminHttpError, toAdminError } from "./errors";
 import { TEST_USER, planTest, readAudits, type Audit, type TestEvent, type TestOptions, type TestPlan } from "./rules/test-plan";
 import type { Scenario } from "./rules/simulate";
 import { actionErrors } from "./rules/validate";
+import { getActions } from "./rules/model";
 
 type Json = Record<string, unknown>;
 
@@ -27,7 +28,7 @@ export type Progress =
 export type OnProgress = (p: Progress) => void;
 
 /** Gatilhos que comentam rodam de forma assíncrona: vale olhar mais de uma vez. */
-const READS = 4;
+const READS = 6;
 const READ_WAIT_MS = 1500;
 
 const send = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -106,9 +107,11 @@ export async function runTest(conn: ZendeskConnection, input: TestInput, onProgr
     }
 
     begin("read");
+    const replies = getActions(plan.trigger).some((a) => a.field === "reply_public");
     for (let i = 0; i < READS; i++) {
       await read(ticket.id);
-      if (result.fired) break;
+      // a tag chega na hora; a resposta automática, um pouco depois
+      if (result.fired && (!replies || result.events.some((e) => e.fromCopy && e.kind === "message"))) break;
       if (i < READS - 1) await new Promise((r) => setTimeout(r, READ_WAIT_MS));
     }
     done(result.fired ? "o gatilho disparou" : "o gatilho não disparou");

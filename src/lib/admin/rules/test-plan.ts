@@ -119,14 +119,15 @@ export type TestEvent =
 
 type Via = { source?: { rel?: string; from?: { id?: unknown; title?: string } } };
 type AuditEvent = { type?: string; body?: unknown; plain_body?: unknown; subject?: unknown; public?: boolean; author_id?: unknown; field_name?: unknown; value?: unknown; via?: Via };
-export type Audit = { events?: AuditEvent[] };
+export type Audit = { via?: Via; events?: AuditEvent[] };
 
 /** Transforma as auditorias do ticket de teste numa linha do tempo, dizendo qual regra fez cada coisa. */
 export function readAudits(audits: Audit[], copyId: string, customerId: string): TestEvent[] {
   const out: TestEvent[] = [];
   for (const audit of audits) {
     for (const e of audit.events ?? []) {
-      const source = e.via?.source;
+      // a resposta automática é assíncrona e pode vir numa auditoria própria, marcada só no topo
+      const source = e.via?.source ?? audit.via?.source;
       const byRule = source?.rel === "trigger" || source?.rel === "automation";
       const rule = byRule ? String(source?.from?.title ?? "regra") : undefined;
       const fromCopy = byRule && String(source?.from?.id) === copyId;

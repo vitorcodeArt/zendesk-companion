@@ -56,6 +56,7 @@ export function describeAction(row: Row, defs?: FieldDef[]): string {
     case "subject": return `definir o assunto “${clip(v())}”`;
     case "comment_value":
     case "comment_value_html": return `comentar “${clip((tuple.at(-1) ?? String(raw ?? "")).replace(/<[^>]*>/g, " ").trim())}”`;
+    case "reply_public": return `responder ao cliente “${clip(String(raw ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim())}”`;
     case "comment_mode_is_public": return String(raw) === "true" ? "comentário público" : "comentário interno";
     case "notification_user": return `enviar e-mail para ${first()} (“${clip(tuple[1] ?? "")}”)`;
     case "notification_group": return `enviar e-mail ao grupo ${first()} (“${clip(tuple[1] ?? "")}”)`;

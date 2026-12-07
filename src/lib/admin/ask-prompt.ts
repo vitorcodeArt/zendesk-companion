@@ -103,7 +103,7 @@ export async function buildAdminPrompt(
     if (conditions.length) out.push("## Condições disponíveis", ...conditions.slice(0, 150), "");
     if (actions.length) out.push("## Ações disponíveis", ...actions.slice(0, 150), "");
     if (def.key === "triggers" || def.key === "automations") {
-      out.push("Use só as ações da lista acima. comment_value, comment_value_html e comment_mode_is_public são de macro e a Zendesk recusa em gatilhos e automações.", "");
+      out.push("Use só as ações da lista acima. comment_value, comment_value_html e comment_mode_is_public são de macro e a Zendesk recusa em gatilhos e automações. Para um gatilho responder ao cliente no ticket, use {\"field\": \"reply_public\", \"value\": \"<p>texto em HTML</p>\"}.", "");
     }
   }
   const refs = await references(conn, def.key);

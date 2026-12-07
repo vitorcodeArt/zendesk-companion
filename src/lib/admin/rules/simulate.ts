@@ -149,6 +149,8 @@ export function simulateActions(item: Json, s: Scenario): { replies: Reply[]; ch
     if (field.startsWith("comment_")) continue;
     if (message === null) {
       changes.push(row);
+    } else if (field === "reply_public") {
+      replies.push({ kind: "public", body: fillPlaceholders(message, s) });
     } else if (field === "notification_webhook" || field === "notification_target") {
       replies.push({ kind: "webhook", to: tuple[0], body: fillPlaceholders(message, s) });
     } else {

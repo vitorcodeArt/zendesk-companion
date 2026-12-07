@@ -55,7 +55,7 @@ function Section({ title, blocks, text, message }: { title: string; blocks: Bloc
         {blocks.map(({ row, status }, i) => {
           const body = message?.(row);
           // a mensagem aparece inteira embaixo; no título fica só o verbo
-          const head = body ? text(row).replace(/^(comentar) .*$/, "$1") : text(row);
+          const head = body ? text(row).replace(/^(comentar|responder ao cliente) .*$/, "$1") : text(row);
           return (
             <li key={i} className={cn("rounded-lg border px-3 py-2 text-sm break-words", MARK[status].cls)}>
               {MARK[status].label && <b className="mr-1.5 text-xs uppercase">{MARK[status].label}</b>}

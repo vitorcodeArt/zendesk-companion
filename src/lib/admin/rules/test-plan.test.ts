@@ -50,6 +50,11 @@ describe("planTest", () => {
 });
 
 describe("readAudits", () => {
+  it("reconhece a regra marcada só no topo da auditoria", () => {
+    const via = { source: { rel: "trigger", from: { id: 5, title: "Cópia" } } };
+    expect(readAudits([{ via, events: [{ type: "Comment", author_id: -1, body: "Oi" }] }], "5", "1")[0]).toMatchObject({ author: "rule", fromCopy: true });
+  });
+
   it("diz quem escreveu cada coisa", () => {
     const via = { source: { rel: "trigger", from: { id: 5, title: "Cópia" } } };
     const events = readAudits(

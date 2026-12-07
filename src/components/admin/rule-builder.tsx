@@ -68,7 +68,7 @@ function ValueInput({ row, def, disabled, onChange }: { row: Row; def: FieldDef;
     );
   }
   if (options) return <Select label="Valor" value={value} options={options} disabled={disabled} onChange={onChange} />;
-  if (def.field.startsWith("comment_value")) {
+  if (def.field.startsWith("comment_value") || def.field === "reply_public") {
     return <textarea aria-label="Valor" className={cn(control, "py-2")} rows={4} disabled={disabled} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
   }
   return <input aria-label="Valor" className={control} disabled={disabled} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
