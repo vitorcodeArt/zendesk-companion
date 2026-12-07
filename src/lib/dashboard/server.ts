@@ -39,8 +39,8 @@ export async function fetchTicketDetail(conn: ZendeskConnection, ticketId: strin
   });
   let base: CachedTicket;
   const cachedBase = cached?.data as unknown as CachedTicket | undefined;
-  // cache de versões antigas não tem statusKey/organizationId: ignora
-  if (cached && cachedBase?.ticket?.statusKey && cachedBase.ticket.organizationId !== undefined && Date.now() - cached.fetchedAt.getTime() < CACHE_TTL_MS) {
+  // cache de versões antigas não tem statusKey/organizationId/brandId: ignora
+  if (cached && cachedBase?.ticket?.statusKey && cachedBase.ticket.organizationId !== undefined && cachedBase.ticket.brandId !== undefined && Date.now() - cached.fetchedAt.getTime() < CACHE_TTL_MS) {
     base = cachedBase;
   } else {
     const res = await zendeskJson<{ ticket: RawTicket & { requester_id?: number }; users?: RawUser[]; organizations?: RawOrg[] }>(

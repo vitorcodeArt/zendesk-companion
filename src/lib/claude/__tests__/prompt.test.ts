@@ -10,7 +10,7 @@ const D = 86_400_000;
 const detail: TicketDetailResponse = {
   ticket: {
     key: "c:1", id: 48213, subject: "Erro ao emitir boleto", status: "open", statusKey: "cs:7", statusLabel: "Em análise",
-    priority: "urgent", requesterName: "Mariana Costa", requesterEmail: null, organizationId: null, organizationName: "Loja Aurora",
+    priority: "urgent", requesterName: "Mariana Costa", requesterEmail: null, organizationId: null, brandId: null, channel: null, organizationName: "Loja Aurora",
     description: "", tags: [], createdAt: iso(-10 * D), updatedAt: iso(-5 * D), slaBreachAt: null, slaPaused: false, url: "",
   },
   slaMetrics: [

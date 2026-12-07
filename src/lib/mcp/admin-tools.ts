@@ -18,6 +18,8 @@ import { describeRule } from "@/lib/admin/rules/describe";
 import { toWriteShape } from "@/lib/admin/rules/shape";
 import { appUrl } from "./config";
 import { ToolError, requireScope, type ToolCtx, type ToolOutput, resolveTicketConnection } from "./tools";
+import { SunshineError } from "@/lib/sunshine/client";
+import { listChannels, sunshineAuth } from "@/lib/sunshine/server";
 
 type Json = Record<string, unknown>;
 const KEYS = RESOURCES.filter((r) => r.status === "ready").map((r) => r.key) as [string, ...string[]];
@@ -31,6 +33,7 @@ export const adminSchemas = {
   list: { connection, resource, query: z.string().trim().max(200).optional().describe("Filtra por texto no nome/título e campos de busca.") },
   get: { connection, resource, id: itemId },
   audit: { connection, kind: z.enum(AUDIT_KINDS) },
+  channels: { connection },
   propose: {
     connection,
     resource,
@@ -185,6 +188,27 @@ async function analyze(conn: ZendeskConnection, kind: (typeof AUDIT_KINDS)[numbe
     }),
     notes,
   };
+}
+
+/** Integrações (canais) da Sunshine Conversations: só id, nome, tipo, status e telefone. */
+export async function adminListChannels(ctx: ToolCtx, input: { connection: string }): Promise<ToolOutput> {
+  requireScope(ctx, "admin:read");
+  return withAdmin(ctx, input.connection, async (conn) => {
+    const auth = await sunshineAuth(conn);
+    if (!auth) throw new ToolError(`A Sunshine Conversations de ${conn.subdomain} não está configurada. O usuário informa a chave em Configurações, no app.`);
+    let channels;
+    try {
+      channels = await listChannels(auth);
+    } catch (err) {
+      if (err instanceof SunshineError) throw new ToolError(err.message);
+      throw err;
+    }
+    const lines = channels.map((c) => `- ${c.id}: ${c.name ?? "(sem nome)"} (${c.type}${c.status ? `, ${c.status}` : ""}${c.phoneNumber ? `, ${c.phoneNumber}` : ""})`);
+    return {
+      text: `${UNTRUSTED}## Canais da Sunshine · ${conn.subdomain}\n${lines.join("\n") || "Nenhuma integração."}`,
+      data: { connection: conn.subdomain, channels },
+    };
+  });
 }
 
 export async function adminAudit(ctx: ToolCtx, input: { connection: string; kind: (typeof AUDIT_KINDS)[number] }): Promise<ToolOutput> {

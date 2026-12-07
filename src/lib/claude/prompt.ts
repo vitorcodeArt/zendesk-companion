@@ -56,6 +56,7 @@ export function buildTicketContext(d: TicketDetailResponse, now: number, rules: 
     `#${t.id} · ${t.subject}`,
     `Status: ${t.statusLabel} · Prioridade: ${priorityOf(t.priority).label}`,
     `Solicitante: ${t.requesterName}${t.organizationName ? ` (${t.organizationName})` : ""}`,
+    ...(t.brandId != null || t.channel ? [`Marca (id): ${t.brandId ?? "—"} · Canal de origem: ${t.channel ?? "—"}`] : []),
     `Criado em ${fmt(t.createdAt)} · Atualizado ${relativeTime(t.updatedAt, now)}`,
     "",
     "=== SLA ===",

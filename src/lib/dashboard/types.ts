@@ -17,6 +17,9 @@ export type NormalizedTicket = {
   requesterName: string;
   requesterEmail: string | null;
   organizationId: number | null;
+  brandId: number | null;
+  /** Canal de origem na Zendesk (via.channel): email, web, whatsapp, native_messaging… */
+  channel: string | null;
   organizationName: string | null;
   description: string;
   tags: string[];

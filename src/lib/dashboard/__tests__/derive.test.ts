@@ -10,7 +10,7 @@ const D = 24 * H;
 
 const mk = (o: Partial<NormalizedTicket> = {}): NormalizedTicket => ({
   key: "c:1", id: 1, subject: "Erro no login", status: "open", statusKey: "open", statusLabel: "Aberto", priority: "normal",
-  requesterName: "Ana Souza", requesterEmail: null, organizationId: null, organizationName: null, description: "", tags: [],
+  requesterName: "Ana Souza", requesterEmail: null, organizationId: null, brandId: null, channel: null, organizationName: null, description: "", tags: [],
   createdAt: iso(-10 * D), updatedAt: iso(-1 * H), slaBreachAt: null, slaPaused: false, url: "", ...o,
 });
 

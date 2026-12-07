@@ -5,6 +5,7 @@
 import type { ZendeskConnection } from "@/generated/prisma/client";
 import { buildTicketContext } from "@/lib/claude/prompt";
 import { prisma } from "@/lib/db";
+import { listChannels, sunshineAuth } from "@/lib/sunshine/server";
 import { DEFAULT_RULES } from "@/lib/dashboard/derive";
 import { fetchTicketDetail } from "@/lib/dashboard/server";
 import { ZendeskApiError } from "@/lib/zendesk/errors";
@@ -103,6 +104,12 @@ export async function buildAdminPrompt(
     if (actions.length) out.push("## Ações disponíveis", ...actions.slice(0, 150), "");
   }
   const refs = await references(conn, def.key);
+  if (hasDefinitions(def.key)) {
+    const sunshine = await sunshineAuth(conn);
+    // sem a Sunshine (ou se ela falhar) o texto sai sem os canais
+    const channels = sunshine ? await listChannels(sunshine).catch(() => []) : [];
+    if (channels.length) refs.push("### Canais (Sunshine)", ...channels.slice(0, LIMIT).map((c) => `- ${c.id}: ${c.name ?? "(sem nome)"} (${c.type})`));
+  }
   if (refs.length) out.push("## Referências desta instância", ...refs, "");
   const ticketConn = input.ticketId ? await ticketConnection(userId, conn, input.ticketInstance) : null;
   if (ticketConn) out.push(...(await ticketSection(ticketConn, userId, input.ticketId!)), "");

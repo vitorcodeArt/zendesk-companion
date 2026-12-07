@@ -17,6 +17,8 @@ export type RawTicket = {
   priority?: string | null;
   requester_id?: number | null;
   organization_id?: number | null;
+  brand_id?: number | null;
+  via?: { channel?: string | null };
   tags?: string[];
   created_at: string;
   updated_at: string;
@@ -69,6 +71,8 @@ export function normalizeTicket(
     requesterName: user?.name ?? "Solicitante desconhecido",
     requesterEmail: user?.email ?? null,
     organizationId: t.organization_id ?? null,
+    brandId: t.brand_id ?? null,
+    channel: t.via?.channel ?? null,
     organizationName: org?.name ?? null,
     description: (t.description ?? "").slice(0, 2000),
     tags: t.tags ?? [],

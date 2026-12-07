@@ -116,7 +116,10 @@ Em **Configurações → Conexões**, cada instância pode receber uma chave da 
 gerados por um admin na Central de administração). A chave é testada antes de salvar e o Secret fica criptografado.
 Base usada: `https://{subdomínio}.zendesk.com/sc/v2/apps/{app_id}`.
 
-- **Administração → Mensageria:** canais, switchboard, webhooks e busca por conversa ou usuário.
+- **Administração → Sunshine:** integrações (canais, nomes e IDs, com cópia), switchboard e webhooks, e busca por
+  conversa ou usuário.
+- **Conector MCP:** `admin_list_channels` (escopo `admin:read`) devolve os canais; `get_ticket_context` traz a marca e o
+  canal de origem do ticket e as marcas da instância (e as da instância do cliente vinculada).
 - **Painel do ticket:** canais e conversas do solicitante, localizado pela identidade `messaging` dele na Zendesk.
 
 **Somente leitura:** o app só faz GET (a chave em si pode permitir mais). Só uma lista fechada de campos chega à tela:
