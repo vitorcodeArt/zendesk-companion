@@ -289,10 +289,11 @@ O botão **Testar** (no editor da regra e nas propostas pendentes) tem dois modo
 
 - **Simulação** (gatilhos e automações): avalia as condições num cenário digitado ou copiado de um ticket e mostra a
   conversa que resultaria. Não grava nada. É uma aproximação: o que não dá para decidir aparece como “?”.
-- **Teste real** (só gatilhos, papel admin): cria uma cópia `[TESTE ZC]` restrita a uma tag única, um ticket em nome
-  de `teste@example.com`, lê as auditorias e apaga a cópia e o ticket (o usuário de teste permanece). O original não
-  muda. Os demais gatilhos ativos também rodam no ticket, então prefira uma sandbox. Um ticket criado pela API entra
-  como “Web service”: condições de outro canal saem da cópia, e a tela avisa.
+- **Ao vivo** (só gatilhos, papel admin): o cenário é montado sozinho a partir das condições. Após a confirmação, cria
+  uma cópia `[TESTE ZC]` restrita a uma tag única e um ticket em nome de `teste@example.com`, mostrando cada requisição
+  e a conversa enquanto acontecem; no fim apaga a cópia e o ticket (o usuário de teste permanece). O original não muda.
+  Os demais gatilhos ativos também rodam no ticket, então prefira uma sandbox. Um ticket criado pela API entra como
+  “Web service”: condições de outro canal saem da cópia, e a tela avisa.
 
 ### Proteções
 

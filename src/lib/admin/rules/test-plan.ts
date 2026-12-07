@@ -14,7 +14,7 @@ const API_VIA = "5";
 const CHANNEL_FIELDS = ["via_id", "current_via_id"];
 const TICKET_FIELDS = ["status", "priority", "type", "group_id", "assignee_id", "brand_id", "ticket_form_id", "custom_status_id"];
 /** Condições que o cenário reproduz sem precisar de um campo do ticket. */
-const BY_SCENARIO = [...CHANNEL_FIELDS, "current_tags", "update_type", "comment_is_public", "comment_includes_word", "subject_includes_word", "description_includes_word", "requester_role"];
+const BY_SCENARIO = [...CHANNEL_FIELDS, "current_tags", "update_type", "comment_is_public", "comment_includes_word", "subject_includes_word", "description_includes_word", "requester_role", "role"];
 
 export type TestOptions = {
   /** Deixa de fora e-mails e webhooks que alcançam alguém além do cliente de teste. */

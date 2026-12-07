@@ -8,6 +8,7 @@ import type { FieldDef } from "@/lib/admin/rules/definitions";
 import { describeAction, describeCondition, fieldName, valueText } from "@/lib/admin/rules/describe";
 import { getConditions } from "@/lib/admin/rules/model";
 import { actionErrors } from "@/lib/admin/rules/validate";
+import { FIRST_MESSAGE, autoScenario } from "@/lib/admin/rules/auto-scenario";
 import {
   CHANGE_OPERATORS, SCENARIO_FIELDS, factKey, simulateActions, simulateRule,
   type CheckedRow, type Reply, type Scenario, type Verdict,
@@ -35,20 +36,12 @@ export function RuleTestButton({ resource, item }: { resource: string; item: Ite
   );
 }
 
-const FIRST_MESSAGE = "Olá, preciso de ajuda.";
-
-const start = (resource: string): Scenario => ({
-  update: resource === "automations" ? "Change" : "Create",
-  facts: { subject: "Preciso de ajuda", requester_name: "Cliente Teste", requester_role: "end-user" },
-  previous: {},
-  message: resource === "automations" ? "" : FIRST_MESSAGE,
-  messagePublic: true,
-});
-
 function RuleTest({ resource, item, onClose }: { resource: string; item: Item; onClose: () => void }) {
-  const [scenario, setScenario] = useState(() => start(resource));
-  const [tab, setTab] = useState<"sim" | "real">("sim");
+  // até alguém mexer, o cenário é o montado a partir das condições
+  const [edited, setScenario] = useState<Scenario | null>(null);
+  const [tab, setTab] = useState<"sim" | "real">(resource === "triggers" ? "real" : "sim");
   const data = useRuleData(useAdmin().connectionId, resource);
+  const scenario = edited ?? autoScenario(item, resource, data.definitions ? [...data.definitions.all, ...data.definitions.any] : []);
   const name = String(item.title ?? "regra sem nome");
   const invalid = actionErrors(resource, item);
   return (
@@ -56,7 +49,7 @@ function RuleTest({ resource, item, onClose }: { resource: string; item: Item; o
       {invalid.map((e) => <p key={e} role="alert" className="mb-4 rounded-lg bg-danger-bg p-3 text-sm break-words text-danger-fg">{e}</p>)}
       {resource === "triggers" && (
         <div role="tablist" aria-label="Tipo de teste" className="mb-4 flex gap-1 border-b border-line">
-          {([["sim", "Simulação"], ["real", "Teste real"]] as const).map(([id, label]) => (
+          {([["real", "Ao vivo"], ["sim", "Simulação"]] as const).map(([id, label]) => (
             <button
               key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               className={cn("-mb-px min-h-11 border-b-2 px-3 text-sm focus-visible:ring-2 focus-visible:ring-sel-ring focus-visible:outline-none", tab === id ? "border-primary font-semibold" : "border-transparent text-muted")}

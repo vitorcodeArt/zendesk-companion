@@ -10,7 +10,7 @@ import type { ReportLine } from "./composite";
 import { createUsers, updateTicketTags } from "./bulk";
 import type { ImportUser } from "./user-import";
 import { sendWebhookTest } from "./webhooks";
-import { runTest, type TestInput, type TestResult } from "./trigger-test";
+import { runTest, type OnProgress, type TestInput, type TestResult } from "./trigger-test";
 
 type Json = Record<string, unknown>;
 export type WriteCtx = { conn: ZendeskConnection; userId: string };
@@ -235,10 +235,10 @@ export async function testWebhook(ctx: WriteCtx, id: string, payload: string): P
 // --- Teste de gatilho ----------------------------------------------------------
 
 /** Teste real numa cópia temporária (grava na instância: confirmado na tela e registrado). */
-export async function testTrigger(ctx: WriteCtx, input: TestInput): Promise<TestResult> {
+export async function testTrigger(ctx: WriteCtx, input: TestInput, onProgress?: OnProgress): Promise<TestResult> {
   const def = writable(readyResource("triggers"));
   return tracked(ctx, def, "TEST", null, async () => null, async () => {
-    const { result, plan } = await runTest(ctx.conn, input);
+    const { result, plan } = await runTest(ctx.conn, input, onProgress);
     const error = [result.error, result.leftovers.length ? `Não foi possível apagar: ${result.leftovers.join(", ")}` : null].filter(Boolean).join(" · ");
     return {
       after: { title: plan.trigger.title, tag: result.tag, ticket: result.ticketId, ticketKept: result.ticketKept, fired: result.fired },

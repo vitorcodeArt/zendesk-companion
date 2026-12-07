@@ -2,29 +2,50 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { LuTriangleAlert } from "react-icons/lu";
+import { LuCircle, LuCircleCheck, LuCircleX, LuLoaderCircle, LuPlay, LuTriangleAlert } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import type { Definitions } from "@/lib/admin/rules/definitions";
 import { describeAction, describeCondition, fieldName } from "@/lib/admin/rules/describe";
 import type { Scenario } from "@/lib/admin/rules/simulate";
 import { TEST_USER, planTest, type TestEvent } from "@/lib/admin/rules/test-plan";
-import type { TestResult } from "@/lib/admin/trigger-test";
+import type { Progress, StepId, TestResult } from "@/lib/admin/trigger-test";
+import { updateAuthor } from "@/lib/admin/rules/auto-scenario";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
 import { Bubble } from "./rule-test-bubble";
 import { control } from "./controls";
 import { Modal } from "./overlay";
-import { adminFetch, type Item } from "./use-admin";
+import type { Item } from "./use-admin";
 
 type Props = { item: Item; scenario: Scenario; definitions?: Definitions; invalid: boolean };
 
-/** Teste na instância: mostra o plano, pede confirmação e exibe o que a Zendesk fez. */
+type Line = Progress | { type: "result"; result: TestResult } | { type: "error"; error: string };
+type Steps = Partial<Record<StepId, { status: "running" | "done" | "failed"; detail?: string }>>;
+
+/** Lê a resposta linha a linha, na ordem em que o servidor vai fazendo as coisas. */
+async function stream(url: string, body: unknown, onLine: (line: Line) => void) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Falha na requisição.");
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const lines = (buffer + value).split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) if (line) onLine(JSON.parse(line) as Line);
+  }
+}
+
+/** Teste ao vivo na instância: um clique, confirmação, e cada requisição aparece enquanto acontece. */
 export function RealTest({ item, scenario, definitions, invalid }: Props) {
   const { connectionId, subdomain, readOnly } = useAdmin();
   const qc = useQueryClient();
   const [skipExternal, setSkipExternal] = useState(true);
   const [keepTicket, setKeepTicket] = useState(false);
-  const [updateBy, setUpdateBy] = useState<"customer" | "agent">("agent");
+  const [updateBy, setUpdateBy] = useState(() => updateAuthor(item));
+  const [steps, setSteps] = useState<Steps>({});
+  const [events, setEvents] = useState<TestEvent[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +59,15 @@ export function RealTest({ item, scenario, definitions, invalid }: Props) {
     setBusy(true);
     setError(null);
     setResult(null);
+    setSteps({});
+    setEvents([]);
     try {
-      setResult(await adminFetch<TestResult>(connectionId, "trigger-test", { method: "POST", body: { trigger: item, scenario, options: { skipExternal, updateBy, keepTicket } } }));
+      await stream(`/api/admin/${connectionId}/trigger-test`, { trigger: item, scenario, options: { skipExternal, updateBy, keepTicket } }, (line) => {
+        if (line.type === "step") setSteps((all) => ({ ...all, [line.id]: { status: line.status, detail: line.detail } }));
+        else if (line.type === "events") setEvents(line.events);
+        else if (line.type === "result") setResult(line.result);
+        else setError(line.error);
+      });
       void qc.invalidateQueries({ queryKey: ["admin", connectionId, "changes"] });
     } catch (e) {
       setError(e instanceof Error ? e.message : "O teste não pôde ser executado.");
@@ -48,55 +76,73 @@ export function RealTest({ item, scenario, definitions, invalid }: Props) {
     }
   }
 
+  const list: [StepId, string, string][] = [
+    ["user", "Cliente de teste", "GET /users/search"],
+    ["copy", "Cópia temporária do gatilho", "POST /triggers"],
+    ["create", "O cliente abre o ticket", "POST /tickets"],
+    ...(plan.update ? [["update", updateBy === "customer" ? "O cliente atualiza o ticket" : "Um agente atualiza o ticket", "PUT /tickets/{id}"] as [StepId, string, string]] : []),
+    ["read", "O que a Zendesk fez", "GET /tickets/{id}/audits"],
+    ["cleanup", "Limpeza", "DELETE"],
+  ];
+  const started = busy || Object.keys(steps).length > 0;
+
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">Usa o cenário preenchido na aba Simulação, mas grava de verdade em <b className="text-text">{subdomain}.zendesk.com</b>.</p>
+      <p className="text-sm text-muted">
+        O cenário é montado a partir das condições do gatilho (dá para ajustar na aba Simulação). O teste grava de verdade em <b className="text-text">{subdomain}.zendesk.com</b> numa cópia temporária: o original não muda.
+      </p>
 
-      <ol className="list-inside list-decimal space-y-1 text-sm">
-        <li>Cria uma cópia temporária do gatilho que só vale para a tag de teste. O original não muda.</li>
-        <li>Cria um ticket de teste em nome de {TEST_USER.email}{scenario.update === "Change" ? " e depois o atualiza" : ""}.</li>
-        <li>Lê o que aconteceu e apaga a cópia{keepTicket ? "" : " e o ticket"}.</li>
-      </ol>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={busy || readOnly || invalid} onClick={() => setConfirming(true)}>
+          <LuPlay aria-hidden className="size-4" /> {busy ? "Testando…" : result ? "Rodar de novo" : "Rodar teste ao vivo"}
+        </Button>
+        {readOnly && <span className="text-sm text-muted">Esta conexão está em somente leitura.</span>}
+      </div>
+
+      <details className="rounded-lg border border-line px-3 py-1">
+        <summary className="min-h-9 cursor-pointer text-sm font-semibold leading-9">O que muda no teste e opções</summary>
+        <div className="space-y-3 pb-2">
+          {plan.removedConditions.length > 0 && (
+            <Notice title="Ficam fora da cópia (um ticket criado pela API entra como “Web service”)">
+              {plan.removedConditions.map((r, i) => <li key={i}>{describeCondition(r, defs)}</li>)}
+            </Notice>
+          )}
+          {plan.notReproduced.length > 0 && (
+            <Notice title="O ticket de teste não reproduz estas condições, então a cópia pode não disparar">
+              {plan.notReproduced.map((f) => <li key={f}>{fieldName(f, defs.find((d) => d.field === f))}</li>)}
+            </Notice>
+          )}
+          {plan.skippedActions.length > 0 && (
+            <Notice title="Ações que não serão executadas">
+              {plan.skippedActions.map((r, i) => <li key={i}>{describeAction(r, definitions?.actions)}</li>)}
+            </Notice>
+          )}
+          <Check label="Não enviar e-mails e webhooks da cópia para fora (só ao cliente de teste)" checked={skipExternal} onChange={setSkipExternal} />
+          <Check label="Manter o ticket de teste para ver na Zendesk" checked={keepTicket} onChange={setKeepTicket} />
+          {scenario.update === "Change" && (
+            <label className="block space-y-1 text-xs text-muted">
+              Quem atualiza o ticket (e escreve a mensagem)
+              <select className={control} value={updateBy} onChange={(e) => setUpdateBy(e.target.value as "customer" | "agent")}>
+                <option value="agent">Um agente (você)</option>
+                <option value="customer">O cliente de teste</option>
+              </select>
+            </label>
+          )}
+        </div>
+      </details>
 
       <p className="flex gap-2 rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">
         <LuTriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
         Os outros gatilhos ativos da instância também rodam nesse ticket, com os e-mails e webhooks deles. Prefira uma sandbox.
       </p>
 
-      {plan.removedConditions.length > 0 && (
-        <Notice title="Ficam fora da cópia (um ticket criado pela API entra como “Web service”)">
-          {plan.removedConditions.map((r, i) => <li key={i}>{describeCondition(r, defs)}</li>)}
-        </Notice>
+      {started && (
+        <ol aria-label="Passos do teste" aria-live="polite" className="space-y-2">
+          {list.map(([id, label, request]) => <Step key={id} label={label} request={request} {...steps[id]} />)}
+        </ol>
       )}
-      {plan.notReproduced.length > 0 && (
-        <Notice title="O ticket de teste não reproduz estas condições, então a cópia pode não disparar">
-          {plan.notReproduced.map((f) => <li key={f}>{fieldName(f, defs.find((d) => d.field === f))}</li>)}
-        </Notice>
-      )}
-      {plan.skippedActions.length > 0 && (
-        <Notice title="Ações que não serão executadas">
-          {plan.skippedActions.map((r, i) => <li key={i}>{describeAction(r, definitions?.actions)}</li>)}
-        </Notice>
-      )}
-
-      <div className="space-y-1">
-        <Check label="Não enviar e-mails e webhooks da cópia para fora (só ao cliente de teste)" checked={skipExternal} onChange={setSkipExternal} />
-        <Check label="Manter o ticket de teste para ver na Zendesk" checked={keepTicket} onChange={setKeepTicket} />
-        {scenario.update === "Change" && (
-          <label className="block space-y-1 text-xs text-muted">
-            Quem atualiza o ticket (e escreve a mensagem)
-            <select className={control} value={updateBy} onChange={(e) => setUpdateBy(e.target.value as "customer" | "agent")}>
-              <option value="agent">Um agente (você)</option>
-              <option value="customer">O cliente de teste</option>
-            </select>
-          </label>
-        )}
-      </div>
-
-      {readOnly && <p className="text-sm text-muted">Esta conexão está em somente leitura: o teste real está desligado.</p>}
-      <Button disabled={busy || readOnly || invalid} onClick={() => setConfirming(true)}>{busy ? "Testando…" : "Rodar teste real"}</Button>
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>}
-      {result && <Result result={result} />}
+      {(events.length > 0 || result) && <Result events={events} result={result} />}
 
       {confirming && (
         <Modal
@@ -129,11 +175,33 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   );
 }
 
-function Result({ result }: { result: TestResult }) {
+const STEP_ICONS = {
+  idle: { Icon: LuCircle, cls: "text-muted", label: "Aguardando" },
+  running: { Icon: LuLoaderCircle, cls: "animate-spin text-sel-ring motion-reduce:animate-none", label: "Em andamento" },
+  done: { Icon: LuCircleCheck, cls: "text-success-fg", label: "Concluído" },
+  failed: { Icon: LuCircleX, cls: "text-danger-fg", label: "Falhou" },
+} as const;
+
+function Step({ label, request, status, detail }: { label: string; request: string; status?: "running" | "done" | "failed"; detail?: string }) {
+  const { Icon, cls, label: state } = STEP_ICONS[status ?? "idle"];
+  return (
+    <li className={cn("flex items-start gap-2 text-sm", !status && "opacity-60")}>
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", cls)} />
+      <span className="min-w-0">
+        <span className="sr-only">{state}: </span>
+        <b className="font-semibold">{label}</b> <code className="text-xs text-muted">{request}</code>
+        {detail && <span className={cn("block text-xs break-words", status === "failed" ? "text-danger-fg" : "text-muted")}>{detail}</span>}
+      </span>
+    </li>
+  );
+}
+
+/** A conversa vai aparecendo conforme o ticket muda; o veredito chega no fim. */
+function Result({ events, result }: { events: TestEvent[]; result: TestResult | null }) {
   const { subdomain } = useAdmin();
-  const messages = result.events.filter((e) => e.kind !== "change");
-  const changes = result.events.filter((e) => e.kind === "change");
-  const others = [...new Set(result.events.filter((e) => e.rule && !e.fromCopy).map((e) => e.rule!))];
+  const messages = events.filter((e) => e.kind !== "change");
+  const changes = events.filter((e) => e.kind === "change");
+  const others = [...new Set(events.filter((e) => e.rule && !e.fromCopy).map((e) => e.rule!))];
   const who = (e: TestEvent) => {
     const by = e.fromCopy ? "Gatilho testado" : (e.rule ?? "");
     if (e.kind === "email") return `E-mail · ${by}`;
@@ -144,13 +212,13 @@ function Result({ result }: { result: TestResult }) {
 
   return (
     <section aria-label="Resultado do teste real" className="space-y-3">
-      {result.error ? (
+      {result && (result.error ? (
         <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">O teste parou no meio: {result.error}</p>
       ) : (
         <p role="status" className={cn("rounded-lg p-3 text-sm font-semibold", result.fired ? "bg-success-bg text-success-fg" : "bg-danger-bg text-danger-fg")}>
           {result.fired ? "O gatilho disparou." : "O gatilho não disparou."}
         </p>
-      )}
+      ))}
       {messages.length > 0 && (
         <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-3">
           {messages.map((e, i) =>
@@ -168,8 +236,8 @@ function Result({ result }: { result: TestResult }) {
         </ul>
       )}
       {others.length > 0 && <p className="text-sm text-muted">Outras regras que também rodaram: {others.join(", ")}.</p>}
-      {result.leftovers.length > 0 && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">Apague manualmente na Zendesk: {result.leftovers.join(", ")}.</p>}
-      {result.ticketKept && result.ticketId && (
+      {result && result.leftovers.length > 0 && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">Apague manualmente na Zendesk: {result.leftovers.join(", ")}.</p>}
+      {result?.ticketKept && result.ticketId && (
         <a href={`https://${subdomain}.zendesk.com/agent/tickets/${result.ticketId}`} target="_blank" rel="noreferrer" className="text-sm font-semibold text-sel-ring underline">
           Abrir o ticket de teste #{result.ticketId}
         </a>

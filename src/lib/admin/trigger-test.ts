@@ -20,6 +20,16 @@ export type TestResult = {
   error: string | null;
 };
 
+export type StepId = "user" | "copy" | "create" | "update" | "read" | "cleanup";
+export type Progress =
+  | { type: "step"; id: StepId; status: "running" | "done" | "failed"; detail?: string }
+  | { type: "events"; events: TestEvent[] };
+export type OnProgress = (p: Progress) => void;
+
+/** Gatilhos que comentam rodam de forma assíncrona: vale olhar mais de uma vez. */
+const READS = 4;
+const READ_WAIT_MS = 1500;
+
 const send = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** O cliente de teste é sempre um usuário final em um domínio reservado: ninguém recebe os e-mails. */
@@ -44,36 +54,69 @@ async function remove(conn: ZendeskConnection, path: string): Promise<boolean> {
 }
 
 /**
- * Cria a cópia restrita à tag, o ticket de teste, lê o que aconteceu e apaga tudo.
+ * Cria a cópia restrita à tag, o ticket de teste, lê o que aconteceu e apaga tudo, avisando cada passo.
  * A cópia é removida sempre; o ticket, a menos que peçam para manter.
  */
-export async function runTest(conn: ZendeskConnection, input: TestInput): Promise<{ result: TestResult; plan: TestPlan }> {
+export async function runTest(conn: ZendeskConnection, input: TestInput, onProgress: OnProgress = () => {}): Promise<{ result: TestResult; plan: TestPlan }> {
   const [invalid] = actionErrors("triggers", input.trigger);
   if (invalid) throw new AdminHttpError(400, invalid);
   const tag = `zc_teste_${randomBytes(5).toString("hex")}`;
   const plan = planTest(input.trigger, input.scenario, tag, input.options);
-  const customer = await testUserId(conn);
 
+  let current: StepId = "user";
+  const begin = (id: StepId) => {
+    current = id;
+    onProgress({ type: "step", id, status: "running" });
+  };
+  const done = (detail?: string) => onProgress({ type: "step", id: current, status: "done", detail });
+
+  begin("user");
+  const customer = await testUserId(conn);
+  done(TEST_USER.email);
+
+  begin("copy");
   const { trigger } = await zendeskJson<{ trigger: { id: number } }>(conn, "/api/v2/triggers", send("POST", { trigger: plan.trigger }));
+  done(`#${trigger.id} ${String(plan.trigger.title)}`);
+
   const result: TestResult = { fired: false, events: [], ticketId: null, ticketKept: false, tag, leftovers: [], error: null };
   try {
+    const read = async (ticketId: number) => {
+      const { ticket } = await zendeskJson<{ ticket: { tags?: string[] } }>(conn, `/api/v2/tickets/${ticketId}`);
+      const { audits = [] } = await zendeskJson<{ audits?: Audit[] }>(conn, `/api/v2/tickets/${ticketId}/audits`);
+      result.events = readAudits(audits, String(trigger.id), String(customer));
+      result.fired = Boolean(ticket.tags?.includes(plan.markerTag)) || result.events.some((e) => e.fromCopy);
+      onProgress({ type: "events", events: result.events });
+    };
+
+    begin("create");
     const comment = plan.create.comment as Json;
     const { ticket } = await zendeskJson<{ ticket: { id: number } }>(
       conn, "/api/v2/tickets", send("POST", { ticket: { ...plan.create, requester_id: customer, comment: { ...comment, author_id: customer } } }),
     );
     result.ticketId = String(ticket.id);
+    done(`#${ticket.id}`);
+
     if (plan.update) {
+      await read(ticket.id);
+      begin("update");
       const update = { ...plan.update };
       if (update.comment && input.options.updateBy === "customer") update.comment = { ...(update.comment as Json), author_id: customer };
       await zendeskJson(conn, `/api/v2/tickets/${ticket.id}`, send("PUT", { ticket: update }));
+      done();
     }
-    const { ticket: final } = await zendeskJson<{ ticket: { tags?: string[] } }>(conn, `/api/v2/tickets/${ticket.id}`);
-    const { audits = [] } = await zendeskJson<{ audits?: Audit[] }>(conn, `/api/v2/tickets/${ticket.id}/audits`);
-    result.events = readAudits(audits, String(trigger.id), String(customer));
-    result.fired = Boolean(final.tags?.includes(plan.markerTag)) || result.events.some((e) => e.fromCopy);
+
+    begin("read");
+    for (let i = 0; i < READS; i++) {
+      await read(ticket.id);
+      if (result.fired) break;
+      if (i < READS - 1) await new Promise((r) => setTimeout(r, READ_WAIT_MS));
+    }
+    done(result.fired ? "o gatilho disparou" : "o gatilho não disparou");
   } catch (err) {
     result.error = toAdminError(err).message;
+    onProgress({ type: "step", id: current, status: "failed", detail: result.error });
   } finally {
+    begin("cleanup");
     if (!(await remove(conn, `/api/v2/triggers/${trigger.id}`))) result.leftovers.push(`gatilho “${String(plan.trigger.title)}” (#${trigger.id})`);
     if (result.ticketId) {
       if (input.options.keepTicket) result.ticketKept = true;
@@ -82,6 +125,8 @@ export async function runTest(conn: ZendeskConnection, input: TestInput): Promis
         result.leftovers.push(`ticket #${result.ticketId}`);
       }
     }
+    if (result.leftovers.length) onProgress({ type: "step", id: "cleanup", status: "failed", detail: `sobrou: ${result.leftovers.join(", ")}` });
+    else done(result.ticketKept ? "cópia apagada; ticket mantido" : "cópia e ticket apagados");
   }
   return { result, plan };
 }
