@@ -169,6 +169,14 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
 - **Listas por recurso:** busca, filtros, colunas, exportar JSON; criar, editar (abas Formulário e JSON), clonar
   (inativo quando o recurso permite), ativar/desativar, excluir e reordenar. Toda escrita mostra o diff antes;
   as destrutivas exigem digitar o subdomínio.
+- **Regras:** construtor visual de condições e ações alimentado pelos endpoints `definitions` (o que ele não conhece
+  vira JSON editável, sem perder dados), regra descrita em português e busca dentro de condições/ações.
+  - *Gatilhos:* por categoria, com CRUD de categorias, mover e reordenar (`trigger_categories/jobs`).
+  - *Automações:* validação das regras de tempo antes de salvar (não há `definitions` próprio: derivado de gatilhos).
+  - *Macros:* categorias por `::`, restrição, uso em 7/30 dias (conforme o plano) e prévia num ticket, sem aplicar.
+  - *Visualizações:* colunas, agrupamento, restrição, contagem de tickets e prévia antes de salvar.
+  - *SLAs* (de conta e de grupo): filtro e metas por prioridade, em horas úteis ou corridas.
+  - *Horários:* fuso, intervalos por dia e feriados.
 - **Somente leitura:** Tags, Funções e Auditoria. **Em breve:** Usuários e Conteúdo dinâmico.
 - **Histórico:** cada escrita (inclusive as que falharam) guarda o antes e o depois, sem tokens e com campos
   sensíveis ocultados. **Desfazer** reaplica o estado anterior, recria o excluído (com **ID novo**), exclui o criado
@@ -184,7 +192,10 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
 
 - Testado com uma Zendesk simulada, ainda não com uma instância real. Comece por um sandbox.
 - Cada lista traz até cerca de 500 itens; acima disso a reordenação é desativada. Lote: até 100 itens.
-- Contas com categorias de gatilhos podem recusar a reordenação por este endpoint.
+- SLA de grupo: a referência da Zendesk é contraditória sobre a unidade de `target`; o app grava em **segundos**
+  (como nos exemplos). Confira a primeira política criada.
+- Desfazer a exclusão de uma categoria ou agenda recria o item com ID novo.
+- A Zendesk limita contagens e prévias de visualizações a poucas chamadas por minuto.
 - A migration `20261207000000_admin_area` é aplicada no próximo deploy.
 
 ## Deploy na Vercel + Neon

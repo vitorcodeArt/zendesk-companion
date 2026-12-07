@@ -107,6 +107,11 @@ describe("definições e texto em português", () => {
     };
     expect(describeRule(item, "triggers", defs)).toBe("Quando o status é Novo E a tag contém vip → atribuir ao grupo Suporte N2");
   });
+  it("valor complexo e eventos aparecem legíveis", () => {
+    const text = describeRule({ conditions: { all: [{ field: "update_type", operator: "is", value: "Create" }, { field: "x", operator: "within", value: { dias: 2 } }], any: [] }, actions: [] }, "triggers");
+    expect(text).toContain("o ticket é criado");
+    expect(text).toContain('{"dias":2}');
+  });
   it("busca encontra tag, id de campo e nome do grupo", () => {
     const text = ruleSearchText(trigger, "triggers", defs);
     for (const q of ["vip", "campo_novo", "suporte n2"]) expect(text).toContain(q);

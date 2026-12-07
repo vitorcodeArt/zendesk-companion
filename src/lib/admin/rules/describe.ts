@@ -10,7 +10,7 @@ const find = (defs: FieldDef[] | undefined, field: string) => defs?.find((d) => 
 
 function valueText(field: string, value: unknown, def: FieldDef | undefined): string {
   if (Array.isArray(value)) return value.map((v) => valueText(field, v, def)).join(", ");
-  const s = String(value ?? "");
+  const s = value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
   const own = VALUE_LABELS[field]?.[s];
   if (own) return own;
   const fromZendesk = def?.values?.find((o) => String(o.value) === s)?.title;
