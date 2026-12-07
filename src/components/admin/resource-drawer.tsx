@@ -6,7 +6,8 @@ import type { FormField, ResourceDef } from "@/lib/admin/resources";
 import { stableStringify } from "@/lib/admin/diff";
 import { cn } from "@/lib/utils";
 import { Drawer } from "./overlay";
-import { HANDLED_FIELDS, RuleEditor, blockingErrors } from "./rule-editors";
+import { ResourceEditor, blockingErrors, hasWideEditor } from "./resource-editor";
+import { HANDLED_FIELDS } from "./rule-editors";
 import type { RuleData } from "./use-rules";
 import { getByPath, type Item } from "./use-admin";
 
@@ -72,7 +73,7 @@ export function ResourceDrawer({
   const invalid = blockingErrors(def.key, draft);
   const blocked = !editable || !dirty || Boolean(jsonError) || missing.length > 0 || invalid.length > 0;
   const fields = def.form.filter((f) => !HANDLED_FIELDS[def.key]?.includes(f.key));
-  const wide = data.isRule || def.key === "schedules";
+  const wide = data.isRule || hasWideEditor(def.key);
   const change = (next: Item) => {
     setDraft(next);
     setJsonText(JSON.stringify(next, null, 2));
@@ -106,8 +107,8 @@ export function ResourceDrawer({
         {tab === "form" ? (
           <div role="tabpanel" id="panel-form" aria-labelledby="tab-form" className="space-y-4">
             {fields.length === 0 && !wide && <p className="text-sm text-muted">Este recurso não tem campos simples. Use a aba JSON.</p>}
-            {fields.map((f) => <FieldInput key={f.key} f={f} value={getByPath(draft, f.key)} disabled={!editable} onChange={(v) => change({ ...draft, [f.key]: v })} />)}
-            <RuleEditor resource={def.key} draft={draft} onChange={change} disabled={!editable} data={data} itemId={mode === "edit" ? String(initial[def.idKey]) : null} />
+            {fields.map((f) => <FieldInput key={f.key} f={f} value={getByPath(draft, f.key)} disabled={!editable || (f.createOnly === true && mode === "edit")} onChange={(v) => change({ ...draft, [f.key]: v })} />)}
+            <ResourceEditor resource={def.key} draft={draft} onChange={change} disabled={!editable} data={data} itemId={mode === "edit" ? String(initial[def.idKey]) : null} />
             {def.hint && <p className="rounded-lg bg-info-bg p-3 text-xs text-info-fg">{def.hint}</p>}
           </div>
         ) : (
