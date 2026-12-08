@@ -49,6 +49,17 @@ describe("planTest", () => {
   });
 });
 
+describe("usuário atual", () => {
+  const as = (value: string) => planTest({ conditions: { all: [{ field: "role", operator: "is", value }] } }, scenario, "zc_teste_r", options);
+
+  it("sai da cópia quando exige o cliente, e fica quando a sua conta já cumpre", () => {
+    expect(as("end_user").removedConditions.map((c) => c.field)).toEqual(["role"]);
+    expect((as("end_user").trigger.conditions as { all: { field: string }[] }).all.map((c) => c.field)).toEqual(["current_tags"]);
+    expect(as("agent").removedConditions).toEqual([]);
+    expect(as("agent").notReproduced).toEqual([]);
+  });
+});
+
 describe("readAudits", () => {
   it("reconhece a regra marcada só no topo da auditoria", () => {
     const via = { source: { rel: "trigger", from: { id: 5, title: "Cópia" } } };

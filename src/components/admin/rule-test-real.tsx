@@ -105,7 +105,7 @@ export function RealTest({ item, scenario, definitions, invalid }: Props) {
         <summary className="min-h-9 cursor-pointer text-sm font-semibold leading-9">O que muda no teste e opções</summary>
         <div className="space-y-3 pb-2">
           {plan.removedConditions.length > 0 && (
-            <Notice title="Ficam fora da cópia (um ticket criado pela API entra como “Web service”)">
+            <Notice title="Ficam fora da cópia e não são testadas (pela API o canal é “Web service” e o usuário atual é você)">
               {plan.removedConditions.map((r, i) => <li key={i}>{describeCondition(r, defs)}</li>)}
             </Notice>
           )}

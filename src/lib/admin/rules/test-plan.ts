@@ -2,7 +2,6 @@
  * Teste real de um gatilho: o que será criado (cópia + ticket) e como ler o resultado. Funções puras,
  * usadas pela tela (prévia) e pelo servidor (execução).
  */
-import { updateAuthor } from "./auto-scenario";
 import { getActions, getConditions, type Row } from "./model";
 import { checkCondition, type Scenario } from "./simulate";
 
@@ -15,7 +14,7 @@ const API_VIA = "5";
 const CHANNEL_FIELDS = ["via_id", "current_via_id"];
 const TICKET_FIELDS = ["status", "priority", "type", "group_id", "assignee_id", "brand_id", "ticket_form_id", "custom_status_id"];
 /** Condições que o cenário reproduz sem precisar de um campo do ticket. */
-const BY_SCENARIO = [...CHANNEL_FIELDS, "current_tags", "update_type", "comment_is_public", "comment_includes_word", "subject_includes_word", "description_includes_word", "requester_role"];
+const BY_SCENARIO = [...CHANNEL_FIELDS, "current_tags", "update_type", "comment_is_public", "comment_includes_word", "subject_includes_word", "description_includes_word", "requester_role", "role"];
 
 export type TestOptions = {
   /** Deixa de fora e-mails e webhooks que alcançam alguém além do cliente de teste. */
@@ -28,7 +27,7 @@ export type TestPlan = {
   trigger: Json;
   create: Json;
   update: Json | null;
-  /** Condições de canal que um ticket da API não cumpre e saíram da cópia. */
+  /** Condições de canal ou de "usuário atual" que um teste pela API não cumpre e saíram da cópia. */
   removedConditions: Row[];
   skippedActions: Row[];
   /** Campos das condições que o ticket de teste não consegue reproduzir. */
@@ -47,13 +46,14 @@ const tagList = (v: string | undefined) => (v ?? "").split(/[\s,]+/).filter(Bool
 
 export function planTest(item: Json, s: Scenario, tag: string, options: TestOptions): TestPlan {
   const rows = getConditions(item, "triggers");
-  const viaApi: Scenario = { ...s, facts: { ...s.facts, via_id: API_VIA, current_via_id: API_VIA } };
-  const blocked = (r: Row) => CHANNEL_FIELDS.includes(String(r.field)) && checkCondition(r, viaApi) === "fail";
+  // pela API o canal é "Web service" e o "usuário atual" é a sua conta, de agente, mesmo com o comentário em nome do cliente
+  const viaApi: Scenario = { ...s, facts: { ...s.facts, via_id: API_VIA, current_via_id: API_VIA, role: "agent" } };
+  const blocked = (r: Row) => [...CHANNEL_FIELDS, "role"].includes(String(r.field)) && checkCondition(r, viaApi) === "fail";
 
   const all = rows.all.filter((r) => !blocked(r));
   const removedConditions = rows.all.filter(blocked);
   let any = rows.any;
-  // um "pelo menos uma" que dependia do canal deixaria a cópia sem chance de disparar
+  // um "pelo menos uma" que dependia de algo assim deixaria a cópia sem chance de disparar
   if (any.some(blocked) && !any.some((r) => checkCondition(r, viaApi) === "pass")) {
     removedConditions.push(...any);
     any = [];
@@ -109,8 +109,7 @@ export function planTest(item: Json, s: Scenario, tag: string, options: TestOpti
     if (!Object.keys(update).length) update.comment = { body: "Atualização de teste.", public: false };
   }
 
-  // "usuário atual" é quem faz a requisição (a sua conta, de agente), mesmo com o comentário em nome do cliente
-  const notReproduced = [...used].filter((f) => !fields.includes(f) && !BY_SCENARIO.includes(f) && !(f === "role" && updateAuthor(item) === "agent"));
+  const notReproduced = [...used].filter((f) => !fields.includes(f) && !BY_SCENARIO.includes(f));
   return { trigger, create, update, removedConditions, skippedActions, notReproduced, markerTag };
 }
 

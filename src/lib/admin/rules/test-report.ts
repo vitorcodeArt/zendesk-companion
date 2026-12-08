@@ -49,9 +49,9 @@ export function buildReport(r: ReportInput): string {
   if (r.ticket) {
     const d = diagnose(r.sent, r.ticket, r.scenario);
     const line = (group: string, defs?: FieldDef[]) => (c: { row: Row; outcome: Outcome }) => `- [${MARK[c.outcome]}] (${group}) ${describeCondition(c.row, defs)} — ${JSON.stringify(c.row)}`;
-    out.push("## Condições da cópia comparadas com o ticket de teste (estimativa do app)", ...d.all.map(line("todas", r.defs?.all)), ...d.any.map(line("qualquer", r.defs?.any)), "");
+    out.push("## Condições da cópia comparadas com o ticket de teste (estimativa do app)", ...d.all.map(line("todas", r.defs?.all)), ...d.any.map(line("basta uma", r.defs?.any)), "");
   }
-  if (r.sent.removedConditions.length) out.push("## Condições retiradas da cópia (canal)", ...r.sent.removedConditions.map((c) => `- ${JSON.stringify(c)}`), "");
+  if (r.sent.removedConditions.length) out.push("## Condições retiradas da cópia (não testadas)", ...r.sent.removedConditions.map((c) => `- ${JSON.stringify(c)}`), "");
   out.push("## Ações da cópia", ...getActions(r.sent.trigger).map((a) => `- ${describeAction(safeAction(a), r.defs?.actions)} — ${clip(JSON.stringify(safeAction(a)))}`), "");
   if (r.sent.skippedActions.length) out.push("## Ações não executadas", ...r.sent.skippedActions.map((a) => `- ${String(a.field)}`), "");
   out.push("## Enviado à Zendesk", `Criação: ${JSON.stringify(r.sent.create)}`, `Atualização: ${JSON.stringify(r.sent.update)}`, "");
