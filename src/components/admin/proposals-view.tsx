@@ -12,14 +12,14 @@ import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { ChangeView } from "./change-view";
 import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
+import { PROPOSAL_STATUS, ProposalFilters, matches, type Filters, type ProposalStatus } from "./proposal-filters";
 import { RuleTestButton, canTestRule } from "./rule-test";
 import { adminFetch, type Item } from "./use-admin";
 
 type Proposal = {
   id: string; resource: string; resourceLabel: string; resourceId: string | null; action: "CREATE" | "UPDATE" | "DELETE";
-  before: Item | null; after: Item | null; reason: string; ticketId: string | null; ticketSubdomain: string | null; status: "PENDING" | "APPLIED" | "REJECTED" | "FAILED"; error: string | null; createdAt: string;
+  before: Item | null; after: Item | null; reason: string; ticketId: string | null; ticketSubdomain: string | null; status: ProposalStatus; error: string | null; createdAt: string;
 };
-const STATUS = { PENDING: ["Pendente", "warning"], APPLIED: ["Aplicada", "success"], REJECTED: ["Rejeitada", "info"], FAILED: ["Falhou", "danger"] } as const;
 
 export function ProposalsView() {
   const { connectionId, subdomain, readOnly } = useAdmin();
@@ -27,11 +27,14 @@ export function ProposalsView() {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>({ status: null, resource: null });
   const q = useQuery({
     queryKey: ["admin", connectionId, "proposals"],
     queryFn: () => adminFetch<{ proposals: Proposal[] }>(connectionId, "proposals"),
     retry: false,
   });
+  const proposals = q.data?.proposals ?? [];
+  const shown = proposals.filter((p) => matches(p, filters));
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", connectionId] });
 
   async function apply(p: Proposal) {
@@ -88,11 +91,14 @@ export function ProposalsView() {
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>}
       {q.isPending ? <Skeleton className="h-64 w-full" /> : q.isError ? (
         <ErrorState title="Não foi possível carregar as propostas" description={q.error.message} onReconnect={() => q.refetch()} />
-      ) : q.data.proposals.length === 0 ? (
+      ) : proposals.length === 0 ? (
         <EmptyState title="Nenhuma proposta ainda" />
       ) : (
+        <>
+        <ProposalFilters proposals={proposals} value={filters} onChange={setFilters} />
+        {shown.length === 0 && <EmptyState title="Nenhuma proposta com esses filtros" />}
         <ul className="space-y-3">
-          {q.data.proposals.map((p) => (
+          {shown.map((p) => (
             <li key={p.id} aria-label={`Proposta: ${ACTION_LABELS[p.action]} em ${p.resourceLabel}`} className="space-y-2 rounded-xl border border-line bg-surface p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="min-w-0 flex-1 text-sm">
@@ -100,7 +106,7 @@ export function ProposalsView() {
                   {p.resourceId && <span className="font-mono text-xs text-muted"> #{p.resourceId}</span>}
                   <span className="block text-xs text-muted">{formatWhen(p.createdAt)}</span>
                 </h2>
-                <Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>
+                <Badge tone={PROPOSAL_STATUS[p.status].tone}>{PROPOSAL_STATUS[p.status].label}</Badge>
               </div>
               {/* texto escrito pelo modelo: exibido como texto puro */}
               <p className="text-sm break-words whitespace-pre-line">{p.reason}</p>
@@ -124,6 +130,7 @@ export function ProposalsView() {
             </li>
           ))}
         </ul>
+        </>
       )}
       {confirm && <ConfirmChangeDialog request={confirm} subdomain={subdomain} onClose={() => setConfirm(null)} />}
     </div>
