@@ -6,6 +6,12 @@ import type { JobStatus } from "@/lib/admin/api";
 export type Item = Record<string, unknown>;
 
 /** fetch para /api/admin/*: lança Error com a mensagem em português devolvida pela API. */
+export class AdminFetchError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
 export async function adminFetch<T>(connectionId: string, path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> {
   const res = await fetch(`/api/admin/${connectionId}/${path}`, {
     method: init?.method ?? "GET",
@@ -13,8 +19,8 @@ export async function adminFetch<T>(connectionId: string, path: string, init?: {
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
     signal: init?.signal,
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(data.error ?? "Falha na requisição.");
+  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+  if (!res.ok) throw new AdminFetchError(data.error ?? "Falha na requisição.", data.code);
   return data as T;
 }
 

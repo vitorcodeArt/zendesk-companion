@@ -12,6 +12,8 @@ import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { ChangeView } from "./change-view";
 import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
+import { BulkBar, BulkDialog, type BulkAction, type BulkItem } from "./proposal-bulk";
+import { RefreshButton } from "./refresh-button";
 import { PROPOSAL_STATUS, ProposalFilters, matches, type Filters, type ProposalStatus } from "./proposal-filters";
 import { RuleTestButton, canTestRule } from "./rule-test";
 import { adminFetch, type Item } from "./use-admin";
@@ -28,6 +30,8 @@ export function ProposalsView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>({ status: null, resource: null });
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulk, setBulk] = useState<{ action: BulkAction; items: BulkItem[] } | null>(null);
   const q = useQuery({
     queryKey: ["admin", connectionId, "proposals"],
     queryFn: () => adminFetch<{ proposals: Proposal[] }>(connectionId, "proposals"),
@@ -35,6 +39,16 @@ export function ProposalsView() {
   });
   const proposals = q.data?.proposals ?? [];
   const shown = proposals.filter((p) => matches(p, filters));
+  const pending = shown.filter((p) => p.status === "PENDING");
+  // o que os filtros escondem não entra no lote, mesmo que tenha sido marcado antes
+  const chosen = pending.filter((p) => selected.has(p.id));
+  const toggle = (id: string, on: boolean) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", connectionId] });
 
   async function apply(p: Proposal) {
@@ -86,7 +100,10 @@ export function ProposalsView() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Propostas do Claude</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="flex-1 text-xl font-bold">Propostas do Claude</h1>
+        <RefreshButton fetching={q.isFetching} onClick={() => { setError(null); void q.refetch(); }} />
+      </div>
       <p className="text-sm text-muted">O Claude só propõe. Nada muda em {subdomain}.zendesk.com até você clicar em Aplicar e confirmar.</p>
       {error && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">{error}</p>}
       {q.isPending ? <Skeleton className="h-64 w-full" /> : q.isError ? (
@@ -97,10 +114,24 @@ export function ProposalsView() {
         <>
         <ProposalFilters proposals={proposals} value={filters} onChange={setFilters} />
         {shown.length === 0 && <EmptyState title="Nenhuma proposta com esses filtros" />}
+        {pending.length > 0 && (
+          <BulkBar
+            total={pending.length} selected={chosen.length} readOnly={readOnly}
+            onToggleAll={(all) => setSelected(new Set(all ? pending.map((p) => p.id) : []))}
+            onAction={(action) => setBulk({ action, items: chosen })}
+          />
+        )}
         <ul className="space-y-3">
           {shown.map((p) => (
             <li key={p.id} aria-label={`Proposta: ${ACTION_LABELS[p.action]} em ${p.resourceLabel}`} className="space-y-2 rounded-xl border border-line bg-surface p-4">
               <div className="flex flex-wrap items-center gap-2">
+                {p.status === "PENDING" && (
+                  <input
+                    type="checkbox" className="size-5 shrink-0 cursor-pointer accent-[#4C5FD5]" checked={selected.has(p.id)}
+                    aria-label={`Selecionar proposta: ${ACTION_LABELS[p.action]} em ${p.resourceLabel}`}
+                    onChange={(e) => toggle(p.id, e.target.checked)}
+                  />
+                )}
                 <h2 className="min-w-0 flex-1 text-sm">
                   <b>{ACTION_LABELS[p.action]}</b> em {p.resourceLabel}
                   {p.resourceId && <span className="font-mono text-xs text-muted"> #{p.resourceId}</span>}
@@ -131,6 +162,12 @@ export function ProposalsView() {
           ))}
         </ul>
         </>
+      )}
+      {bulk && (
+        <BulkDialog
+          connectionId={connectionId} subdomain={subdomain} action={bulk.action} items={bulk.items}
+          onDone={() => { setSelected(new Set()); void refresh(); }} onClose={() => setBulk(null)}
+        />
       )}
       {confirm && <ConfirmChangeDialog request={confirm} subdomain={subdomain} onClose={() => setConfirm(null)} />}
     </div>
