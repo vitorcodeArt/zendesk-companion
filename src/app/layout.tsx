@@ -9,7 +9,6 @@ export const metadata: Metadata = {
   title: "Zendesk Companion",
   description: "Acompanhe views, tickets, SLA e notas da Zendesk",
   applicationName: "Zendesk Companion",
-  icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Companion", statusBarStyle: "black-translucent" },
 };
 
