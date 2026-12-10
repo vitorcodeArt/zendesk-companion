@@ -15,6 +15,7 @@ import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { ChangeView } from "./change-view";
 import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
 import { DiffView } from "./diff-view";
+import { RefreshButton } from "./refresh-button";
 import { adminFetch } from "./use-admin";
 
 type Change = {
@@ -93,7 +94,10 @@ export function HistoryView() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Histórico</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="flex-1 text-xl font-bold">Histórico</h1>
+        <RefreshButton fetching={q.isFetching} onClick={() => { setError(null); void q.refetch(); }} />
+      </div>
       <p className="text-sm text-muted">Alterações feitas por este app em {subdomain}.zendesk.com. Mudanças feitas direto na Zendesk aparecem em Auditoria.</p>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

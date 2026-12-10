@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAdmin } from "./admin-context";
 import { BackupsCard } from "./backups-card";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
+import { RefreshButton } from "./refresh-button";
 import { adminFetch } from "./use-admin";
 
 type Split = { active: number | null; inactive: number | null };
@@ -53,6 +54,7 @@ export function OverviewView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 text-xl font-bold">Visão geral</h1>
+        <RefreshButton fetching={q.isFetching} onClick={() => q.refetch()} />
         <a href={adminCenterUrl} target="_blank" rel="noreferrer" className={buttonStyles({ variant: "outline", size: "sm" })}>
           Abrir Admin Center <LuExternalLink aria-hidden className="size-4" />
         </a>

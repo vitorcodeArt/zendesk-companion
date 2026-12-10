@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { LuArrowDownUp, LuPencil, LuPlus, LuRefreshCw, LuTrash2 } from "react-icons/lu";
+import { LuArrowDownUp, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readQueues, type Queue } from "@/lib/admin/queues";
@@ -12,6 +12,7 @@ import { control } from "./controls";
 import { useAdmin } from "./admin-context";
 import { AskClaude } from "./ask-claude";
 import { ConfirmChangeDialog, type ConfirmRequest } from "./confirm-change-dialog";
+import { RefreshButton } from "./refresh-button";
 import { ReorderList } from "./reorder-list";
 import { ResourceDrawer } from "./resource-drawer";
 import { adminFetch, useResourceList, type Item } from "./use-admin";
@@ -103,9 +104,7 @@ export function QueuesView() {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold">Filas do encaminhamento omnichannel</h1>
         <AskClaude resource="queues" name={def.label} />
-        <Button variant="ghost" size="sm" aria-label="Atualizar lista" disabled={list.isFetching} onClick={() => list.refetch()}>
-          <LuRefreshCw aria-hidden className="size-4" />
-        </Button>
+        <RefreshButton fetching={list.isFetching} onClick={() => list.refetch()} />
         {queues.length > 1 && !reordering && (
           <Button variant="outline" size="sm" disabled={readOnly || list.data?.truncated} onClick={() => setReordering(true)}>
             <LuArrowDownUp aria-hidden className="size-4" /> Reordenar

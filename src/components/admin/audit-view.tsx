@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useAdmin } from "./admin-context";
 import { ACTION_LABELS, formatWhen } from "./change-labels";
 import { control } from "./controls";
+import { RefreshButton } from "./refresh-button";
 import { adminFetch } from "./use-admin";
 
 type Entry = { id: number; created_at: string; actor_name?: string; action?: string; source_type?: string; source_label?: string; change_description?: string };
@@ -54,7 +55,10 @@ export function AuditView() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Auditoria</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="flex-1 text-xl font-bold">Auditoria</h1>
+        <RefreshButton fetching={zendesk.isFetching || ours.isFetching} onClick={() => { void zendesk.refetch(); void ours.refetch(); }} />
+      </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <label className="space-y-1 text-xs text-muted">
           Ator
