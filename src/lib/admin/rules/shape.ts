@@ -27,7 +27,35 @@ function unraw(item: Json, keys: string[]): Json {
   return out;
 }
 
+const groupIds = (v: unknown) => {
+  const list = isObj(v) ? v.groups : v;
+  return Array.isArray(list) ? list.map((g) => Number(isObj(g) ? g.id : g)) : [];
+};
+
+/** Filas: a Zendesk devolve `primary_groups: {groups}` e grava `primary_groups_id: [ids]`. */
+function queueShape(item: Json): Json {
+  const out: Json = { ...item };
+  delete out.url;
+  delete out.order; // a ordem tem um endpoint próprio
+  for (const key of ["primary_groups", "secondary_groups"]) {
+    if (key in out) out[`${key}_id`] ??= groupIds(out[key]);
+    delete out[key];
+  }
+  if ("subqueues" in out) {
+    const box = out.subqueues;
+    const list = (isObj(box) ? box.subqueues : box) as Json[] | undefined;
+    if (!list?.length) delete out.subqueues;
+    else {
+      out.subqueues = list.map(queueShape);
+      // na fila por porcentagem, grupos e prioridade ficam só nas subfilas
+      for (const key of ["primary_groups_id", "secondary_groups_id", "priority"]) delete out[key];
+    }
+  }
+  return out;
+}
+
 export function toWriteShape(resource: string, item: Json): Json {
+  if (resource === "queues") return queueShape(item);
   if (resource in RAW_KEYS) {
     const out = unraw(item, RAW_KEYS[resource]);
     delete out.system_field_options;
@@ -106,6 +134,8 @@ export function changedPayload(resource: string, initial: Json, draft: Json): Js
   const before = toWriteShape(resource, initial);
   const after = toWriteShape(resource, draft);
   const keys = new Set(Object.keys(after).filter((k) => stableStringify(after[k]) !== stableStringify(before[k])));
+  // a edição de fila substitui a definição: o que não for reenviado (como as subfilas) é apagado
+  if (resource === "queues") return keys.size > 0 ? after : {};
   for (const group of TOGETHER[resource] ?? []) if (group.some((k) => keys.has(k))) group.forEach((k) => k in after && keys.add(k));
   if (keys.size > 0) for (const k of ALWAYS[resource] ?? []) keys.add(k);
   const out: Json = Object.fromEntries([...keys].map((k) => [k, after[k]]));

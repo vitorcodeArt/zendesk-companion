@@ -94,7 +94,7 @@ export async function reorderResource(ctx: WriteCtx, key: string, ids: string[])
     async () => ({ ids: await currentOrder(ctx.conn, def) }),
     async () => {
       await reorderItems(ctx.conn, def, ids);
-      return { after: { ids: ids.map(Number) }, result: undefined };
+      return { after: { ids: ids.map((i) => (/^\d+$/.test(i) ? Number(i) : i)) }, result: undefined };
     },
   );
 }
@@ -102,7 +102,8 @@ export async function reorderResource(ctx: WriteCtx, key: string, ids: string[])
 async function currentOrder(conn: ZendeskConnection, def: ResourceDef) {
   const { items } = await listAll(conn, def);
   const scope = def.endpoints.reorder?.activeOnly ? items.filter((i) => i.active !== false) : items;
-  return scope.map((i) => i[def.idKey]);
+  // as filas informam a posição em `order`, e a lista não vem necessariamente nessa ordem
+  return [...scope].sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0)).map((i) => i[def.idKey]);
 }
 
 /** Posições atuais apenas dos itens que o novo layout vai tocar. */

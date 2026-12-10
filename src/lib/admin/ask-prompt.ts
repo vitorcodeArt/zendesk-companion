@@ -102,6 +102,9 @@ export async function buildAdminPrompt(
     const actions = definitions.actions.map((f) => `- ${f.field}: ${f.title}`);
     if (conditions.length) out.push("## Condições disponíveis", ...conditions.slice(0, 150), "");
     if (actions.length) out.push("## Ações disponíveis", ...actions.slice(0, 150), "");
+    if (def.key === "queues") {
+      out.push("Formato de uma fila: {name, description, priority (número), definition: {all: [{field, operator, value}], any: []}, primary_groups_id: [ids de grupos], secondary_groups_id: [ids]}. Use só as condições da lista acima. A ordem das filas importa (o ticket entra na primeira que ele cumpre) e não é definida na proposta: diga em que posição cada fila deve ficar.", "");
+    }
     if (def.key === "triggers" || def.key === "automations") {
       out.push("Use só as ações da lista acima. comment_value, comment_value_html e comment_mode_is_public são de macro e a Zendesk recusa em gatilhos e automações. Para um gatilho responder ao cliente no ticket, use {\"field\": \"reply_public\", \"value\": \"<p>texto em HTML</p>\"}.", "");
     }

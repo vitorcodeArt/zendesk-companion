@@ -128,10 +128,10 @@ export async function deleteItem(conn: ZendeskConnection, def: ResourceDef, id: 
 export async function reorderItems(conn: ZendeskConnection, def: ResourceDef, ids: (string | number)[]): Promise<void> {
   const r = def.endpoints.reorder;
   if (!r) throw new AdminHttpError(405, "Este recurso não permite reordenar.");
-  // ids da Zendesk são numéricos, exceto nos SLAs de grupo (ULID)
+  // ids da Zendesk são numéricos, exceto nos SLAs de grupo e nas filas (ULID)
   const typed = ids.map((i) => (/^\d+$/.test(String(i)) ? Number(i) : i));
   if (!r.positions) {
-    await zendeskFetch(conn, r.path, jsonInit("PUT", { [r.bodyKey!]: typed }));
+    await zendeskFetch(conn, r.path, jsonInit(r.method ?? "PUT", { [r.bodyKey!]: typed }));
     return;
   }
   const rows = typed.map((id, i) => ({ id, position: i + 1 }));

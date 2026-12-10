@@ -286,8 +286,9 @@ porque a área cobre muitos recursos e nem todos têm escopo próprio. Para rest
 ### Filas do encaminhamento omnichannel
 
 **Regras → Filas (omnichannel)** mostra as filas ativas na ordem de avaliação, com condições, prioridade, grupos
-principais e secundários (e as subfilas por porcentagem). É somente leitura. O Claude lê a mesma estrutura com
-`admin_list` e `resource=queues`, e as filas entram no backup.
+principais e secundários (e as subfilas por porcentagem). Dá para criar, editar,
+excluir e reordenar, com confirmação e histórico. O Claude lê a estrutura com `admin_list` (`resource=queues`) e
+pode propor filas, que você aplica em **Propostas do Claude**. As filas entram no backup.
 
 ### Testar gatilhos e automações
 

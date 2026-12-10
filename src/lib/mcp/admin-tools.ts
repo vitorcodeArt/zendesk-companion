@@ -99,8 +99,10 @@ export async function adminList(ctx: ToolCtx, input: { connection: string; resou
     if (def.key === "queues") {
       const definitions = await loadDefinitions(conn, def.key).then((d) => d.definitions).catch(() => undefined);
       const queues = readQueues(found, definitions);
+      // sem isto o Claude teria de adivinhar os campos ao propor uma fila nova
+      const fields = (definitions?.all ?? []).map((d) => `- ${d.field}: ${d.title}${d.operators?.length ? ` [${d.operators.map((o) => o.value).join(", ")}]` : ""}`);
       return {
-        text: `${UNTRUSTED}## ${def.label} · ${conn.subdomain}\n${queues.length} fila(s), na ordem de avaliação.\n${queuesText(queues).slice(0, 20_000)}`,
+        text: `${UNTRUSTED}## ${def.label} · ${conn.subdomain}\n${queues.length} fila(s), na ordem de avaliação.\n${queuesText(queues).slice(0, 20_000)}${fields.length ? `\n\n### Campos disponíveis nas condições\n${fields.slice(0, 100).join("\n")}` : ""}`,
         data: { connection: conn.subdomain, resource: def.key, total: queues.length, truncated, items: queues },
       };
     }

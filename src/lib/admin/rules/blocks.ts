@@ -42,7 +42,7 @@ export function actionMessage(row: Row): string | null {
 
 /** Chaves que a Zendesk gera sozinha: não interessam a quem revisa. */
 const NOISE = new Set(["id", "url", "created_at", "updated_at", "raw_title", "raw_description", "default"]);
-const SHOWN = new Set(["title", "name", "description", "active", "category_id", "position", "conditions", "filter", "all", "any", "actions"]);
+const SHOWN = new Set(["title", "name", "description", "active", "category_id", "position", "conditions", "filter", "all", "any", "actions", "definition", "priority", "primary_groups_id", "secondary_groups_id"]);
 const empty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
 
 /** Campos que os blocos não desenham mas que existem (ou mudam): o JSON mostra. */

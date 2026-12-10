@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { actionMessage, diffRows, hiddenKeys, type Block } from "@/lib/admin/rules/blocks";
 import { describeAction, describeCondition } from "@/lib/admin/rules/describe";
 import { getActions, getConditions, hasActions, hasConditions, type Row } from "@/lib/admin/rules/model";
+import { toWriteShape } from "@/lib/admin/rules/shape";
 import { actionErrors } from "@/lib/admin/rules/validate";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-context";
@@ -69,11 +70,22 @@ function Section({ title, blocks, text, message }: { title: string; blocks: Bloc
   );
 }
 
-function RuleBlocks({ resource, before, after, data }: { resource: string; before: Json | null; after: Json | null; data: RuleData }) {
+function RuleBlocks({ resource, data, ...raw }: { resource: string; before: Json | null; after: Json | null; data: RuleData }) {
+  // o histórico guarda a fila no formato de leitura; as propostas, no de gravação
+  const shape = (x: Json | null) => (x && resource === "queues" ? toWriteShape(resource, x) : x);
+  const before = shape(raw.before);
+  const after = shape(raw.after);
   const item = (after ?? before)!;
   const defs = data.definitions;
   const conditions = (x: Json | null, group: "all" | "any") => (x ? getConditions(x, resource)[group] : null);
   const category = (id: unknown) => String(data.categories.find((c) => String(c.id) === String(id))?.name ?? id);
+
+  const groupNames = (ids: unknown) => (Array.isArray(ids) ? ids : []).map((id) => data.groups.find((g) => String(g.value) === String(id))?.title ?? String(id)).join(", ");
+  const queueFacts: [string, (x: Json) => string][] = resource !== "queues" ? [] : [
+    ["Prioridade", (x) => (x.priority === undefined || x.priority === null ? "" : String(x.priority))],
+    ["Grupos principais", (x) => groupNames(x.primary_groups_id)],
+    ["Grupos secundários", (x) => groupNames(x.secondary_groups_id)],
+  ];
 
   const facts: [string, (x: Json) => string][] = [
     ["Nome", (x) => String(x.title ?? x.name ?? "")],
@@ -81,6 +93,7 @@ function RuleBlocks({ resource, before, after, data }: { resource: string; befor
     ["Situação", (x) => (x.active === false ? "Inativa" : x.active === true ? "Ativa" : "")],
     ["Categoria", (x) => (x.category_id ? category(x.category_id) : "")],
     ["Posição", (x) => (x.position === undefined || x.position === null ? "" : String(x.position))],
+    ...queueFacts,
   ];
   const hidden = hiddenKeys(before, after);
   const rows = hasConditions(resource) ? { all: diffRows(conditions(before, "all"), conditions(after, "all")), any: diffRows(conditions(before, "any"), conditions(after, "any")) } : null;

@@ -42,7 +42,8 @@ export async function createProposal(
 ) {
   const def = readyResource(input.resource);
   checkSupported(def, input.action);
-  const payload = input.payload ?? {};
+  // o Claude pode mandar a fila no formato de leitura; normaliza antes de juntar com o item atual
+  const payload = def.key === "queues" ? toWriteShape(def.key, input.payload ?? {}) : (input.payload ?? {});
   if (JSON.stringify(payload).length > MAX_PAYLOAD) throw new AdminHttpError(413, "Payload grande demais.");
   const secret = forbiddenKeys(payload);
   if (secret.length) throw new AdminHttpError(400, `Propostas não podem conter segredos (${[...new Set(secret)].join(", ")}).`);

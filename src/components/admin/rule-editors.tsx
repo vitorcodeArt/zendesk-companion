@@ -34,7 +34,7 @@ export const HANDLED_FIELDS: Record<string, string[]> = { macros: ["title"], sch
 /** Erros que impedem salvar (a aba JSON continua livre para corrigir). */
 export function blockingErrors(resource: string, draft: Item): string[] {
   if (resource === "automations") return validateAutomation(draft).errors;
-  if (resource === "triggers") return actionErrors(resource, draft);
+  if (resource === "triggers" || resource === "queues") return actionErrors(resource, draft);
   if (resource === "schedules") {
     const holidays = (draft.holidays ?? []) as { name?: string; start_date?: string; end_date?: string }[];
     const bad = holidays.some((h) => !h.name || !h.start_date || !h.end_date || h.end_date < h.start_date);
@@ -43,7 +43,7 @@ export function blockingErrors(resource: string, draft: Item): string[] {
   return [];
 }
 
-function Conditions({ resource, draft, onChange, disabled, defs, anyGroup = true }: Pick<EditorProps, "resource" | "draft" | "onChange" | "disabled"> & { defs: Definitions; anyGroup?: boolean }) {
+export function Conditions({ resource, draft, onChange, disabled, defs, anyGroup = true }: Pick<EditorProps, "resource" | "draft" | "onChange" | "disabled"> & { defs: Definitions; anyGroup?: boolean }) {
   const c = getConditions(draft, resource);
   return (
     <>

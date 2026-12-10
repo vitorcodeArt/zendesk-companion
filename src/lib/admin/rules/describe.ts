@@ -72,7 +72,7 @@ export function describeRule(item: Json, resource: string, defs?: Definitions): 
     const { all, any } = getConditions(item, resource);
     const a = all.map((r) => describeCondition(r, defs?.all));
     if (any.length) a.push(`${all.length ? "pelo menos um de: " : ""}(${any.map((r) => describeCondition(r, defs?.any)).join(" OU ")})`);
-    const when = resource === "views" ? "Mostra tickets em que" : resource.endsWith("slas") ? "Vale para tickets em que" : "Quando";
+    const when = resource === "views" ? "Mostra tickets em que" : resource.endsWith("slas") || resource === "queues" ? "Vale para tickets em que" : "Quando";
     if (a.length) parts.push(`${when} ${a.join(" E ")}`);
   }
   if (hasActions(resource)) {

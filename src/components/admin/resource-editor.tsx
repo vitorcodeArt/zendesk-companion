@@ -3,6 +3,7 @@
 import { isFieldResource, hasOptions, optionErrors, type FieldOption } from "@/lib/admin/fields";
 import { variantErrors, type Variant } from "@/lib/admin/dynamic-content";
 import { DynamicContentEditor, SupportAddressEditor, WebhookEditor } from "./account-editors";
+import { QueueEditor } from "./queue-editor";
 import { GroupEditor, OrganizationEditor, RoleEditor, UserEditor } from "./people-editors";
 import { RuleEditor, blockingErrors as ruleErrors, type EditorProps } from "./rule-editors";
 import { FieldEditor, FormEditor } from "./ticket-editors";
@@ -28,6 +29,7 @@ const EDITORS: Record<string, (p: EditorProps) => React.ReactNode> = {
   "dynamic-content": DynamicContentEditor,
   "support-addresses": SupportAddressEditor,
   webhooks: WebhookEditor,
+  queues: QueueEditor,
 };
 
 export const hasWideEditor = (resource: string) => resource in EDITORS || resource === "schedules";

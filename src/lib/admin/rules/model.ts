@@ -12,8 +12,8 @@ const isObj = (v: unknown): v is Json => Boolean(v) && typeof v === "object" && 
 const asRows = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
 
 /** Onde cada recurso guarda all/any no formato de gravação. */
-const CONTAINER: Record<string, "conditions" | "filter" | null> = {
-  triggers: "conditions", automations: null, views: null, slas: "filter", "group-slas": "filter",
+const CONTAINER: Record<string, "conditions" | "filter" | "definition" | null> = {
+  queues: "definition", triggers: "conditions", automations: null, views: null, slas: "filter", "group-slas": "filter",
 };
 export const hasConditions = (resource: string) => resource in CONTAINER;
 export const hasActions = (resource: string) => resource === "triggers" || resource === "automations" || resource === "macros";

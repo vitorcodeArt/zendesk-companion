@@ -43,7 +43,7 @@ export type ResourceDef = {
      * `bodyKey`: PUT com `{[bodyKey]: ids}`. `positions`: PUT update_many com `{[collection]: [{id, position}]}`
      * (automações, macros e visualizações não têm endpoint de reordenar).
      */
-    reorder?: { path: string; bodyKey?: string; positions?: boolean; activeOnly?: boolean };
+    reorder?: { path: string; bodyKey?: string; positions?: boolean; activeOnly?: boolean; method?: "PUT" | "PATCH" };
     /** PUT com `{[collection]: [{id, ...}]}` */
     bulkUpdate?: string;
     /** DELETE com `?ids=1,2,3` */
@@ -228,9 +228,18 @@ export const RESOURCES: ResourceDef[] = [
   {
     ...base,
     key: "queues", label: "Filas (omnichannel)", group: "rules", singular: "queue", collection: "queues", titleKey: "name",
-    endpoints: { list: "/api/v2/queues", show: "/api/v2/queues/{id}" },
+    endpoints: {
+      list: "/api/v2/queues",
+      show: "/api/v2/queues/{id}",
+      create: "/api/v2/queues",
+      update: "/api/v2/queues/{id}",
+      delete: "/api/v2/queues/{id}",
+      reorder: { path: "/api/v2/queues/order", bodyKey: "queue_ids", method: "PATCH" },
+    },
     columns: [{ key: "name", label: "Nome" }, { key: "description", label: "Descrição" }, { key: "order", label: "Ordem", kind: "count" }, updatedCol],
-    searchKeys: ["name", "description"], readOnly: true, canClone: false,
+    searchKeys: ["name", "description"], canClone: false,
+    form: [nameField, descField, { key: "priority", label: "Prioridade", type: "number", help: "Quanto maior, antes os tickets desta fila são atribuídos." }],
+    template: { name: "Nova fila", description: "", priority: 1, definition: { all: [{ field: "priority", operator: "is", value: "urgent" }], any: [] }, primary_groups_id: [], secondary_groups_id: [] },
     adminCenterPath: "/admin/objects-rules",
   },
   {
