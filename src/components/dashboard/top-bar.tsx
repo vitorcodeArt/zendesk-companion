@@ -1,6 +1,7 @@
 "use client";
 
-import { LuChevronDown, LuListChecks, LuLogOut, LuRefreshCw, LuSearch, LuSettings, LuShield } from "react-icons/lu";
+import { LuChevronDown, LuLogOut, LuRefreshCw, LuSearch, LuSettings, LuShield } from "react-icons/lu";
+import Image from "next/image";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem, MenuLabel, MenuLink } from "@/components/ui/menu";
@@ -44,9 +45,7 @@ export function TopBar({
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#2E2E2E] bg-header px-4 py-3 text-white">
       <div className="flex items-center gap-2 max-md:order-1">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-white text-header">
-          <LuListChecks aria-hidden className="size-5" />
-        </span>
+        <Image src="/icon.svg" alt="" width={32} height={32} />
         <span className="font-bold">Companion</span>
       </div>
 

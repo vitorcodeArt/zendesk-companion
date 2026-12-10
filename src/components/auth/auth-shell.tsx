@@ -1,5 +1,6 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
-import { LuCalendar, LuClock, LuListChecks, LuSparkles } from "react-icons/lu";
+import { LuCalendar, LuClock, LuSparkles } from "react-icons/lu";
 
 const benefits = [
   { icon: LuClock, title: "SLA em tempo real", text: "Contagem regressiva de cada ticket e alerta antes de estourar." },
@@ -12,9 +13,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
     <main className="flex min-h-dvh flex-wrap">
       <section className="flex flex-[1_1_420px] flex-col gap-6 bg-header px-6 py-6 text-white md:p-[50px]">
         <div className="flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-lg bg-white text-header">
-            <LuListChecks aria-hidden className="size-6" />
-          </span>
+          <Image src="/icon.svg" alt="" width={40} height={40} />
           <span className="text-lg font-bold">Zendesk Companion</span>
         </div>
 
