@@ -1,5 +1,5 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
+import { Logo } from "@/components/brand/Logo";
 import { LuCalendar, LuClock, LuSparkles } from "react-icons/lu";
 
 const benefits = [
@@ -13,7 +13,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
     <main className="flex min-h-dvh flex-wrap">
       <section className="flex flex-[1_1_420px] flex-col gap-6 bg-header px-6 py-6 text-white md:p-[50px]">
         <div className="flex items-center gap-3">
-          <Image src="/icon.svg" alt="" width={40} height={40} />
+          <Logo size={40} className="shrink-0 outline outline-1 outline-white/[0.12]" />
           <span className="text-lg font-bold">Zendesk Companion</span>
         </div>
 
