@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GROUP_LABELS, RESOURCES, getResource } from "../resources";
 
 const EXPECTED: Record<string, string[]> = {
-  rules: ["Gatilhos", "Automações", "Macros", "Visualizações", "SLAs", "SLAs por grupo", "Horários"],
+  rules: ["Gatilhos", "Automações", "Macros", "Visualizações", "SLAs", "SLAs por grupo", "Filas (omnichannel)", "Horários"],
   tickets: ["Campos de ticket", "Formulários", "Status personalizados", "Tags"],
   people: ["Usuários", "Grupos", "Organizações", "Campos de usuário", "Campos de organização", "Funções"],
   account: ["Marcas", "Endereços de suporte", "Conteúdo dinâmico", "Webhooks", "Auditoria"],

@@ -146,7 +146,7 @@ function registerAdminReadTools(server: McpServer, ctx: ToolCtx) {
   );
   server.registerTool(
     "admin_list",
-    { title: "Listar configuração", description: "Lista resumida (id, título, ativo) de um recurso de configuração: gatilhos, automações, macros, views, campos, formulários, grupos, webhooks etc.", inputSchema: adminSchemas.list, annotations: read },
+    { title: "Listar configuração", description: "Lista resumida (id, título, ativo) de um recurso de configuração: gatilhos, automações, macros, views, campos, formulários, grupos, webhooks etc. Em resource=queues devolve a estrutura completa das filas do encaminhamento omnichannel (ordem, condições e grupos).", inputSchema: adminSchemas.list, annotations: read },
     (args) => run(() => adminList(ctx, args)),
   );
   server.registerTool(

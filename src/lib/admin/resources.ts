@@ -227,6 +227,14 @@ export const RESOURCES: ResourceDef[] = [
   },
   {
     ...base,
+    key: "queues", label: "Filas (omnichannel)", group: "rules", singular: "queue", collection: "queues", titleKey: "name",
+    endpoints: { list: "/api/v2/queues", show: "/api/v2/queues/{id}" },
+    columns: [{ key: "name", label: "Nome" }, { key: "description", label: "Descrição" }, { key: "order", label: "Ordem", kind: "count" }, updatedCol],
+    searchKeys: ["name", "description"], readOnly: true, canClone: false,
+    adminCenterPath: "/admin/objects-rules",
+  },
+  {
+    ...base,
     key: "schedules", label: "Horários", group: "rules", singular: "schedule", collection: "schedules", titleKey: "name",
     endpoints: {
       list: "/api/v2/business_hours/schedules",

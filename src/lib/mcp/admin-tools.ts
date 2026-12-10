@@ -13,6 +13,7 @@ import { redactSecrets } from "@/lib/admin/changes";
 import { loadDefinitions, hasDefinitions } from "@/lib/admin/definitions-server";
 import { toAdminError } from "@/lib/admin/errors";
 import { createProposal } from "@/lib/admin/proposals";
+import { queuesText, readQueues } from "@/lib/admin/queues";
 import { RESOURCES, getResource, type ResourceDef } from "@/lib/admin/resources";
 import { describeRule } from "@/lib/admin/rules/describe";
 import { toWriteShape } from "@/lib/admin/rules/shape";
@@ -94,6 +95,15 @@ export async function adminList(ctx: ToolCtx, input: { connection: string; resou
       ...(def.active ? { active: i[def.active.key] === def.active.on } : {}),
       ...(typeof i.position === "number" ? { position: i.position } : {}),
     }));
+    // nas filas o que interessa é a estrutura inteira (ordem, condições e grupos), não só os nomes
+    if (def.key === "queues") {
+      const definitions = await loadDefinitions(conn, def.key).then((d) => d.definitions).catch(() => undefined);
+      const queues = readQueues(found, definitions);
+      return {
+        text: `${UNTRUSTED}## ${def.label} · ${conn.subdomain}\n${queues.length} fila(s), na ordem de avaliação.\n${queuesText(queues).slice(0, 20_000)}`,
+        data: { connection: conn.subdomain, resource: def.key, total: queues.length, truncated, items: queues },
+      };
+    }
     const note = `${rows.length} de ${found.length} item(ns)${truncated ? " (a lista da Zendesk veio incompleta)" : ""}.`;
     return {
       text: `${UNTRUSTED}## ${def.label} · ${conn.subdomain}\n${note}\n${rows.map((r) => `- ${r.id}: ${r.title}${r.active === false ? " (inativo)" : ""}`).join("\n")}`,
@@ -115,7 +125,7 @@ export async function adminGet(ctx: ToolCtx, input: { connection: string; resour
     }
     const item = redactSecrets(toWriteShape(def.key, raw));
     const definitions = hasDefinitions(def.key) ? await loadDefinitions(conn, def.key).then((d) => d.definitions).catch(() => undefined) : undefined;
-    const description = hasDefinitions(def.key) ? describeRule(item, def.key, definitions) : "";
+    const description = def.key === "queues" ? queuesText(readQueues([raw], definitions)) : hasDefinitions(def.key) ? describeRule(item, def.key, definitions) : "";
     return {
       text: `${UNTRUSTED}## ${def.label}: ${titleOf(def, item)} (${conn.subdomain})\n${description ? `\n${description}\n` : ""}\n\`\`\`json\n${JSON.stringify(item, null, 2).slice(0, 20_000)}\n\`\`\``,
       data: { connection: conn.subdomain, resource: def.key, item, description },

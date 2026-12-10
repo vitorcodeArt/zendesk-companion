@@ -10,7 +10,7 @@ type Json = Record<string, unknown>;
 
 export const SNAPSHOT_RESOURCES = [
   "triggers", "trigger-categories", "automations", "macros", "views", "slas", "group-slas", "schedules",
-  "ticket-fields", "user-fields", "organization-fields", "ticket-forms", "custom-statuses", "groups", "dynamic-content",
+  "ticket-fields", "user-fields", "organization-fields", "ticket-forms", "custom-statuses", "groups", "dynamic-content", "queues",
 ];
 const MAX_PAGES = 30; // até ~3.000 itens por recurso
 

@@ -12,6 +12,7 @@ const PATHS: Record<string, string> = {
   automations: "/api/v2/triggers/definitions", // não existe automations/definitions
   macros: "/api/v2/macros/definitions",
   views: "/api/v2/views/definitions",
+  queues: "/api/v2/queues/definitions",
   slas: "/api/v2/slas/policies/definitions",
   "group-slas": "/api/v2/group_slas/policies/definitions",
 };
