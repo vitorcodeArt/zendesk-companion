@@ -126,8 +126,11 @@ export function AdminShell({
         </header>
 
         <div className="flex min-w-0 flex-1">
-          <aside className="hidden w-60 shrink-0 border-r border-line bg-surface p-3 md:block">
-            <NavTree base={base} pathname={pathname} />
+          {/* a borda vai até o fim da página; o menu acompanha a rolagem e rola sozinho se não couber */}
+          <aside className="hidden w-60 shrink-0 border-r border-line bg-surface md:block">
+            <div className="sticky top-0 max-h-dvh overflow-y-auto overscroll-contain p-3">
+              <NavTree base={base} pathname={pathname} />
+            </div>
           </aside>
           <main key={instance.connectionId} className="min-w-0 flex-1 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</main>
         </div>
