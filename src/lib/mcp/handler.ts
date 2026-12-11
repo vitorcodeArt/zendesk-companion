@@ -11,6 +11,7 @@ import { prismaStore, type OAuthStore } from "./store";
 import {
   ToolError, addNote, getTicketContext, listConnections, listMyTickets, saveDraftReply, schemas, type ToolCtx, type ToolOutput,
 } from "./tools";
+import { searchTicketsSchema, searchTicketsTool } from "./search-tickets";
 import { AUDIT_KINDS, adminAudit, adminGet, adminList, adminListChannels, adminListInstances, adminProposeChange, adminSchemas } from "./admin-tools";
 
 const INSTRUCTIONS =
@@ -59,6 +60,20 @@ export function createMcpServer(ctx: ToolCtx): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     (args) => run(() => listMyTickets(ctx, args)),
+  );
+
+  server.registerTool(
+    "search_tickets",
+    {
+      title: "Buscar tickets",
+      description:
+        "Busca tickets por palavras-chave (sintaxe de busca da Zendesk) e diz quem atendeu cada um: supportType = humano, ia, ia_depois_humano (transbordo) ou sem_resposta. " +
+        "Traz status, canal, marca, grupo, responsável, criação, solução, duração em dias, primeira resposta humana e tags. Não traz o texto das conversas (use get_ticket_context). " +
+        "A Zendesk entrega no máximo 1.000 resultados (truncated=true); use nextCursor para paginar.",
+      inputSchema: searchTicketsSchema,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    (args) => run(() => searchTicketsTool(ctx, args)),
   );
 
   server.registerTool(

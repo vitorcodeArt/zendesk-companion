@@ -89,7 +89,7 @@ describe("/api/mcp: protocolo (stateless)", () => {
     const res = await handleMcpRequest(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ACCESS), deps(store));
     expect(res.status).toBe(200);
     const names = ((await res.json()).result.tools as { name: string }[]).map((t) => t.name).sort();
-    expect(names).toEqual(["add_note", "get_ticket_context", "list_connections", "list_my_tickets", "save_draft_reply"]);
+    expect(names).toEqual(["add_note", "get_ticket_context", "list_connections", "list_my_tickets", "save_draft_reply", "search_tickets"]);
 
     const p = await handleMcpRequest(rpc({ jsonrpc: "2.0", id: 2, method: "prompts/list" }, ACCESS), deps(store));
     expect(((await p.json()).result.prompts as { name: string }[]).map((x) => x.name)).toEqual(["responder_ticket"]);

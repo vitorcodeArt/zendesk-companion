@@ -154,6 +154,7 @@ O proxy (`proxy.ts`) não redireciona `/api/mcp`, `/api/oauth/*`, `/oauth/*` nem
 |---|---|---|
 | `list_connections` | `tickets:read` | instâncias conectadas (subdomínio, método, padrão) |
 | `list_my_tickets` | `tickets:read` | tickets da view por score; filtros `all`/`breached`/`risk`/`stale`/`waiting` |
+| `search_tickets` | `tickets:read` | busca por palavras-chave (sintaxe da Zendesk), com datas, duração e quem atendeu (humano, IA, IA → humano) |
 | `get_ticket_context` | `tickets:read` | ticket, SLA, aderência, notas e últimos comentários (mesmo contexto do botão "copiar") |
 | `add_note` | `notes:write` | cria uma nota privada (só no nosso banco, nunca na Zendesk) |
 | `save_draft_reply` | `drafts:write` | salva um rascunho `PENDING`; **não envia nada ao cliente** |
@@ -193,14 +194,32 @@ proposta, com o link do ticket. Segredos são mascarados e membros de grupos e o
 Há um limite de 50 propostas pendentes por instância. Os dados lidos (inclusive de usuários, em `admin_list` e
 `admin_get`) vão para a conversa no Claude: só marque o acesso se isso for aceitável para a instância.
 
-Com mais de uma instância conectada, `get_ticket_context`, `add_note` e `save_draft_reply` exigem `connection`
-(números de ticket se repetem entre instâncias). O texto copiado no painel também diz de qual instância é o ticket.
+Com mais de uma instância conectada, `search_tickets`, `get_ticket_context`, `add_note` e `save_draft_reply` exigem
+`connection` (números de ticket se repetem entre instâncias). O texto copiado no painel também diz de qual instância é o ticket.
 
 Prompt `responder_ticket` (args `ticketId` e `connection` opcional): lê o contexto, propõe a resposta e salva com `save_draft_reply`.
 
 No app: o painel do Claude mostra **Rascunhos do Claude** do ticket selecionado (editar, "Aprovar e enviar" com confirmação, "Descartar") e a lista
 exibe um selo com a contagem de pendentes (atualiza junto com o polling). Em **/settings → Claude (MCP)** ficam a URL, o passo a passo e as
 autorizações ativas, com "Revogar".
+
+### Busca de tickets (`search_tickets`)
+
+Parâmetros: `query` (aspas e operadores como `status:`, `tags:`, `created>`), `sortBy` (`created_at`/`updated_at`),
+`sortOrder`, `limit` (1–200), `cursor` e `classify`. O corpo dos comentários nunca é devolvido. A Zendesk entrega no
+máximo 1.000 resultados por busca (`truncated: true`); para ir além, divida por intervalos de `created`.
+
+**Quem atendeu** (`supportType`), olhando só os comentários públicos: `humano`, `ia`, `ia_depois_humano` ou
+`sem_resposta`. É IA o autor que está na lista configurada, tem a tag de usuário `bot`/`ai_agent`, vem por um canal de
+bot ou é o sistema falando na mensageria; um ticket com tag `bot_…` também conta. Agentes e admins que não são bot são
+humanos; gatilhos e automações não contam.
+
+A Zendesk não informa se um usuário é bot, então **liste os bots de cada instância** na variável opcional
+`AI_SUPPORT_CONFIG` (ids ou nomes). Sem isso, um bot que usa um usuário de agente aparece como humano.
+
+```json
+{ "*": { "tagPrefixes": ["bot_"] }, "minhaempresa": { "users": ["123456789", "Assistente Virtual"] } }
+```
 
 ### Conectar no claude.ai
 
