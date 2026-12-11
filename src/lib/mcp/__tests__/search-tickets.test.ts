@@ -32,6 +32,11 @@ describe("search_tickets", () => {
     expect(JSON.stringify(r)).not.toContain("TEXTO SECRETO");
   });
 
+  it("usa o support_type da Zendesk, mesmo sem ler os comentários", async () => {
+    const r = await searchTicketsTool(ctx, { ...input, query: "support_type:ai_agent", classify: false });
+    expect(r.data).toMatchObject({ items: [{ supportType: "ia", zendeskSupportType: "ai_agent" }] });
+  });
+
   it("sem classify não lê comentários", async () => {
     const r = await searchTicketsTool(ctx, { ...input, classify: false });
     expect((r.data.items as { supportType: unknown }[])[0].supportType).toBeNull();

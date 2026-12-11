@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const z = vi.hoisted(() => ({ json: vi.fn() }));
 vi.mock("@/lib/zendesk/client", () => ({ zendeskJson: z.json, zendeskFetch: vi.fn() }));
 
-import { fetchSolvedAt, searchPath, searchTicketPage, ticketTiming } from "../search";
+import { fetchTicketFacts, onlyAiQuery, searchPath, searchTicketPage, ticketTiming } from "../search";
 
 const conn = {} as never;
 const input = { query: "x", sortBy: "created_at", sortOrder: "desc", limit: 50, offset: 0 } as const;
@@ -54,15 +54,24 @@ describe("searchTicketPage", () => {
   });
 });
 
-describe("fetchSolvedAt", () => {
-  it("busca em lotes de 100 e entende os dois formatos de métricas", async () => {
+describe("fetchTicketFacts", () => {
+  it("busca em lotes de 100, entende os dois formatos de métricas e lê o support_type", async () => {
     z.json
-      .mockResolvedValueOnce({ tickets: [{ id: 1, metric_set: { solved_at: "2026-01-02T00:00:00Z" } }] })
+      .mockResolvedValueOnce({ tickets: [{ id: 1, support_type: "ai_agent", metric_set: { solved_at: "2026-01-02T00:00:00Z" } }] })
       .mockResolvedValueOnce({ tickets: [], metric_sets: [{ ticket_id: 101, solved_at: "2026-01-03T00:00:00Z" }, { ticket_id: 102, solved_at: null }] });
-    const r = await fetchSolvedAt(conn, Array.from({ length: 150 }, (_, i) => i + 1));
-    expect([...r.keys()]).toEqual([1, 101]);
+    const r = await fetchTicketFacts(conn, Array.from({ length: 150 }, (_, i) => i + 1));
+    expect([...r.solvedAt.keys()]).toEqual([1, 101]);
+    expect([...r.supportType]).toEqual([[1, "ai_agent"]]);
     expect(z.json).toHaveBeenCalledTimes(2);
     expect(z.json.mock.calls[0][1]).toContain("include=metric_sets");
+  });
+});
+
+describe("onlyAiQuery", () => {
+  it("só quando a busca pede apenas IA", () => {
+    expect(onlyAiQuery("atraso support_type:ai_agent")).toBe(true);
+    expect(onlyAiQuery("support_type:ai_agent support_type:agent")).toBe(false);
+    expect(onlyAiQuery("-support_type:ai_agent")).toBe(false);
   });
 });
 

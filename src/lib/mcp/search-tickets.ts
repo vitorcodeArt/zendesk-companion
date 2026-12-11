@@ -1,7 +1,7 @@
 /** Tool search_tickets: busca por texto, datas e quem atendeu. O corpo dos comentários nunca sai daqui. */
 import { z } from "zod";
 import type { ZendeskConnection } from "@/generated/prisma/client";
-import { fetchSolvedAt, searchTicketPage, ticketTiming, type SearchedTicket } from "@/lib/tickets/search";
+import { fetchTicketFacts, onlyAiQuery, searchTicketPage, ticketTiming, type SearchedTicket } from "@/lib/tickets/search";
 import { aiConfigFor, classifySupport, type AiConfig, type Support, type SupportComment, type SupportUser } from "@/lib/tickets/support-type";
 import { zendeskJson } from "@/lib/zendesk/client";
 import { ZendeskApiError, ZendeskAuthError } from "@/lib/zendesk/errors";
@@ -9,7 +9,7 @@ import { ToolError, requireScope, resolveTicketConnection, type ToolCtx, type To
 
 export const searchTicketsSchema = {
   query: z.string().trim().min(1, "query está vazia").max(500, "query: máximo de 500 caracteres")
-    .describe('Busca da Zendesk. Aceita frase entre aspas e operadores como status:solved, tags:vip, created>2026-01-01. Ex.: "pedido atrasado" status:open'),
+    .describe('Busca da Zendesk. Aceita frase entre aspas e operadores como status:solved, tags:vip, created>2026-01-01. support_type:ai_agent traz os atendidos só por IA. Ex.: "pedido atrasado" status:open'),
   connection: z.string().trim().min(1).max(100).optional()
     .describe("Subdomínio ou id da conexão Zendesk. Obrigatório quando há mais de uma conexão (veja list_connections)."),
   sortBy: z.enum(["created_at", "updated_at"]).default("created_at"),
@@ -39,7 +39,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 // o 429 (com Retry-After) já é tratado por zendeskFetch
-async function support(conn: ZendeskConnection, t: SearchedTicket, config: AiConfig): Promise<Support> {
+async function support(conn: ZendeskConnection, t: SearchedTicket, zendeskSupportType: string | null, config: AiConfig): Promise<Support> {
   const comments: SupportComment[] = [];
   const users: SupportUser[] = [];
   let next: string | null = `/api/v2/tickets/${t.id}/comments.json?include=users&per_page=100`;
@@ -49,7 +49,7 @@ async function support(conn: ZendeskConnection, t: SearchedTicket, config: AiCon
     users.push(...(body.users ?? []));
     next = body.next_page ?? null;
   }
-  return classifySupport(comments, users, { requesterId: t.requester_id, tags: t.tags }, config);
+  return classifySupport(comments, users, { requesterId: t.requester_id, tags: t.tags, channel: String(t.via?.channel ?? ""), zendeskSupportType }, config);
 }
 
 async function userNames(conn: ZendeskConnection, ids: number[]): Promise<Map<number, string>> {
@@ -94,11 +94,13 @@ export async function searchTicketsTool(ctx: ToolCtx, input: Input): Promise<Too
       return fallback;
     }
   };
-  const [solved, names] = await Promise.all([
-    optional("as datas de solução", () => fetchSolvedAt(conn, page.tickets.map((t) => t.id)), new Map<number, string>()),
+  const [facts, names] = await Promise.all([
+    optional("as datas de solução", () => fetchTicketFacts(conn, page.tickets.map((t) => t.id)), { solvedAt: new Map<number, string>(), supportType: new Map<number, string>() }),
     optional("os nomes dos responsáveis", () => userNames(conn, [...new Set(page.tickets.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])))]), new Map<number, string>()),
   ]);
 
+  const onlyAi = onlyAiQuery(input.query);
+  const zendeskType = (t: SearchedTicket) => (onlyAi ? "ai_agent" : (t.support_type ?? facts.supportType.get(t.id) ?? null));
   const classify = input.classify ?? true;
   const config = aiConfigFor(conn.subdomain);
   let unclassified = 0;
@@ -109,7 +111,7 @@ export async function searchTicketsTool(ctx: ToolCtx, input: Input): Promise<Too
       return null;
     }
     try {
-      return await support(conn, t, config);
+      return await support(conn, t, zendeskType(t), config);
     } catch (err) {
       if (!(err instanceof ZendeskApiError || err instanceof ZendeskAuthError)) throw err;
       unclassified++;
@@ -129,8 +131,10 @@ export async function searchTicketsTool(ctx: ToolCtx, input: Input): Promise<Too
     assigneeName: t.assignee_id ? (names.get(t.assignee_id) ?? null) : null,
     createdAt: t.created_at,
     updatedAt: t.updated_at,
-    ...ticketTiming(t.status, t.created_at, solved.get(t.id), now),
-    supportType: classified[i]?.supportType ?? null,
+    ...ticketTiming(t.status, t.created_at, facts.solvedAt.get(t.id), now),
+    // "ai_agent" já responde sozinho, mesmo sem ler os comentários
+    supportType: classified[i]?.supportType ?? (zendeskType(t) === "ai_agent" ? ("ia" as const) : null),
+    zendeskSupportType: zendeskType(t),
     firstHumanReplyAt: classified[i]?.firstHumanReplyAt ?? null,
     botMessages: classified[i]?.botMessages ?? null,
     humanMessages: classified[i]?.humanMessages ?? null,

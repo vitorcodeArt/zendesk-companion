@@ -17,6 +17,8 @@ export type SearchedTicket = {
   assignee_id: number | null;
   requester_id: number | null;
   tags: string[];
+  /** "agent" ou "ai_agent", quando a Zendesk informa. */
+  support_type?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -58,19 +60,26 @@ export async function searchTicketPage(
 
 type Metric = { ticket_id?: number; solved_at?: string | null };
 
-/** `solved_at` de cada ticket, em lotes de 100. */
-export async function fetchSolvedAt(conn: ConnectionAuth, ids: number[]): Promise<Map<number, string>> {
-  const out = new Map<number, string>();
+/** `solved_at` e `support_type` de cada ticket, em lotes de 100. */
+export async function fetchTicketFacts(conn: ConnectionAuth, ids: number[]) {
+  const solvedAt = new Map<number, string>();
+  const supportType = new Map<number, string>();
   for (let i = 0; i < ids.length; i += PAGE) {
-    const body = await zendeskJson<{ tickets?: { id: number; metric_set?: Metric }[]; metric_sets?: Metric[] }>(
+    const body = await zendeskJson<{ tickets?: { id: number; support_type?: string | null; metric_set?: Metric }[]; metric_sets?: Metric[] }>(
       conn, `/api/v2/tickets/show_many.json?ids=${ids.slice(i, i + PAGE).join(",")}&include=metric_sets`,
     );
     // a Zendesk pode devolver as métricas dentro de cada ticket ou numa lista à parte
-    for (const t of body.tickets ?? []) if (t.metric_set?.solved_at) out.set(t.id, t.metric_set.solved_at);
-    for (const m of body.metric_sets ?? []) if (m.ticket_id && m.solved_at) out.set(m.ticket_id, m.solved_at);
+    for (const t of body.tickets ?? []) {
+      if (t.metric_set?.solved_at) solvedAt.set(t.id, t.metric_set.solved_at);
+      if (t.support_type) supportType.set(t.id, t.support_type);
+    }
+    for (const m of body.metric_sets ?? []) if (m.ticket_id && m.solved_at) solvedAt.set(m.ticket_id, m.solved_at);
   }
-  return out;
+  return { solvedAt, supportType };
 }
+
+/** A busca pediu só tickets de IA: todos são, mesmo que o campo não venha na resposta. */
+export const onlyAiQuery = (query: string) => /(^|\s)support_type:ai_agent\b/i.test(query) && !/(^|\s)support_type:agent\b/i.test(query);
 
 const DAY = 86_400_000;
 

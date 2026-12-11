@@ -61,6 +61,25 @@ describe("classifySupport", () => {
   });
 });
 
+describe("support_type da Zendesk", () => {
+  const withType = (comments: SupportComment[], zendeskSupportType: string, channel = "native_messaging", tags: string[] = []) =>
+    classifySupport(comments, users, { requesterId: CUSTOMER, tags, channel, zendeskSupportType }, { ...config, users: [] });
+
+  it("ai_agent é IA, mesmo que o bot escreva com um usuário de agente", () => {
+    expect(withType([msg(AGENT, 1), msg(AGENT, 2)], "ai_agent")).toEqual({ supportType: "ia", firstHumanReplyAt: null, botMessages: 2, humanMessages: 0 });
+  });
+
+  it("agent na mensageria: o bot sozinho nos comentários significa transbordo ainda sem resposta", () => {
+    expect(withType([msg(CUSTOMER, 0)], "agent", "native_messaging", ["bot_x"]).supportType).toBe("ia_depois_humano");
+    expect(withType([msg(AGENT, 1)], "agent").supportType).toBe("humano");
+    expect(withType([msg(CUSTOMER, 0)], "agent").supportType).toBe("sem_resposta");
+  });
+
+  it("agent fora da mensageria não muda a dedução", () => {
+    expect(withType([msg(CUSTOMER, 0)], "agent", "email", ["bot_x"]).supportType).toBe("ia");
+  });
+});
+
 describe("aiConfigFor", () => {
   const raw = JSON.stringify({ "*": { users: [1] }, acme: { users: ["Bot X"], tagPrefixes: ["ia_"] } });
 

@@ -209,13 +209,17 @@ Parâmetros: `query` (aspas e operadores como `status:`, `tags:`, `created>`), `
 `sortOrder`, `limit` (1–200), `cursor` e `classify`. O corpo dos comentários nunca é devolvido. A Zendesk entrega no
 máximo 1.000 resultados por busca (`truncated: true`); para ir além, divida por intervalos de `created`.
 
-**Quem atendeu** (`supportType`), olhando só os comentários públicos: `humano`, `ia`, `ia_depois_humano` ou
-`sem_resposta`. É IA o autor que está na lista configurada, tem a tag de usuário `bot`/`ai_agent`, vem por um canal de
+**Quem atendeu** (`supportType`): `humano`, `ia`, `ia_depois_humano` ou `sem_resposta`. O campo `support_type` do
+ticket na Zendesk tem prioridade: `ai_agent` é sempre `ia`; `agent`, na mensageria, indica que um humano participou.
+Tickets só de IA podem não aparecer numa busca comum; use `support_type:ai_agent` na query.
+
+No restante vale a leitura dos comentários públicos. É IA o autor que está na lista configurada, tem a tag de usuário `bot`/`ai_agent`, vem por um canal de
 bot ou é o sistema falando na mensageria; um ticket com tag `bot_…` também conta. Agentes e admins que não são bot são
 humanos; gatilhos e automações não contam.
 
-A Zendesk não informa se um usuário é bot, então **liste os bots de cada instância** na variável opcional
-`AI_SUPPORT_CONFIG` (ids ou nomes). Sem isso, um bot que usa um usuário de agente aparece como humano.
+A Zendesk não informa se um usuário é bot. Para bots que o `support_type` não cobre (de terceiros ou fora da
+mensageria), liste-os na variável opcional `AI_SUPPORT_CONFIG` (ids ou nomes); sem isso, um bot que usa um usuário de
+agente aparece como humano.
 
 ```json
 { "*": { "tagPrefixes": ["bot_"] }, "minhaempresa": { "users": ["123456789", "Assistente Virtual"] } }
